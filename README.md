@@ -1,0 +1,112 @@
+# Pantalla Dual
+
+[![Compilar y probar](https://github.com/ISoledadSS/pantalla-dual/actions/workflows/build.yml/badge.svg)](https://github.com/ISoledadSS/pantalla-dual/actions/workflows/build.yml)
+
+Convierte un teléfono Android viejo en la segunda pantalla de otro, por cable USB. Pensada para emuladores de doble pantalla (Azahar para 3DS, melonDS con doble pantalla para DS), con controles físicos virtuales en la pantalla de abajo, y también como pantalla extendida para cualquier app.
+
+## Descargar
+
+Los APK firmados están en [Releases](https://github.com/ISoledadSS/pantalla-dual/releases), cada uno con su SHA-256. Los que genera la integración continua en cada cambio van firmados con una llave de prueba: sirven para probar, pero no se instalan encima de una versión publicada.
+
+## Papeles
+
+- Principal: el teléfono donde corren las apps y los emuladores. Android 10 o superior. No necesita esta app, solo la depuración USB activada.
+- Secundaria: el teléfono con esta app. Android 7 o superior, con USB OTG y decodificador H.264 por hardware (todos los razonables lo tienen).
+
+En términos USB los papeles van al revés de lo que sugiere el nombre: la secundaria es el anfitrión (host) del bus, alimenta el cable y habla ADB, y la principal es el dispositivo. Por eso el adaptador OTG va en la secundaria. Con un cable USB-C a USB-C los teléfonos negocian el papel y pueden quedar invertidos; el adaptador OTG lo fuerza.
+
+## Cómo funciona
+
+1. La secundaria abre la interfaz de depuración USB de la principal y habla ADB directamente, sin computadora. La llave RSA de autorización vive en el Android Keystore de la secundaria y no sale de ahí.
+2. Copia a la principal el servidor oficial de scrcpy 5.0.1 (Apache 2.0, Genymobile). La app lo descarga una sola vez desde GitHub y solo lo acepta si su SHA-256 coincide con el publicado por scrcpy (`764eb6f7...c536`).
+3. El servidor crea una pantalla virtual en la principal. Las apps corren en la principal; la secundaria recibe video H.264, lo decodifica por hardware y devuelve los toques.
+
+## Modos
+
+- Pantalla extendida: vertical, con el teclado de la principal en la segunda pantalla y un menú para abrir apps ahí.
+- Modo emulador: horizontal y sin barras del sistema, para que el emulador mande ahí la pantalla de abajo. En Azahar: Ajustes, Diseño, «Single Screen» como diseño horizontal y «Bottom Screen» para la pantalla secundaria. En el fork de melonDS: «Internal: Top, External: Bottom».
+
+## Controles
+
+Con la casilla «Controles en esta pantalla», el modo emulador pone la pantalla de abajo en 4:3 al centro (1120x840 en una pantalla de 1920x1080) y los controles alrededor:
+
+- Diseño 3DS: L, ZL, Circle Pad y cruceta a la izquierda; ZR, R, ABXY y C-Stick a la derecha; SELECT, menú y START debajo.
+- Diseño DS: L y una cruceta más grande a la izquierda; R y ABXY a la derecha; SELECT, menú y START debajo.
+
+La principal no recibe toques simulados sino un mando HID real: la app arranca un segundo servidor scrcpy, solo de control y ligado a la pantalla principal, y crea un dispositivo en `/dev/uhid`. Va en un servidor aparte porque en Android 15 o superior scrcpy asocia sus dispositivos HID a la pantalla que sirve; asociado a la pantalla virtual, los botones irían a la ventana de la pantalla de abajo, que no acepta foco, y Android los descartaría.
+
+El dispositivo no declara vendor ni product id (0000:0000), así que Android aplica `Generic.kl`: A, B, X, Y, L1, R1, L2, R2, SELECT y START llegan como `KEYCODE_BUTTON_*`; el Circle Pad como `AXIS_X/AXIS_Y`, el C-Stick como `AXIS_Z/AXIS_RZ` y la cruceta como `AXIS_HAT_X/AXIS_HAT_Y`. Es lo que espera el «Mapeo de Mando Automático» de Azahar con distribución Nintendo (A a la derecha): un toque en A y queda todo asignado. En melonDS cada botón se asigna en su configuración de entrada.
+
+Cada dedo pertenece a la zona donde tocó primero: el que empieza en la pantalla de abajo sigue siendo un toque para el juego, y el que empieza en un control puede deslizarse (de L a ZL, por las direcciones de la cruceta, o entre dos botones del rombo para pulsar ambos).
+
+## Latencia
+
+Hay dos caminos con retrasos distintos. Los botones van del toque al mando HID de la principal en unos pocos milisegundos; lo que más pesa ahí es la pantalla táctil de la secundaria, que en teléfonos viejos tarda decenas de milisegundos en reportar el toque. La pantalla de abajo, en cambio, recorre captura, codificación, USB, decodificación y presentación, y es donde la app puede ayudar:
+
+- El servidor de scrcpy ya pide al codificador prioridad de tiempo real y salida de un cuadro a la vez.
+- La app reescribe el SPS de H.264 para declarar que no hay reordenamiento de cuadros (`bitstream_restriction_flag = 1`, `max_num_reorder_frames = 0`, `max_dec_frame_buffering = max_num_ref_frames`). Sin eso, muchos decodificadores por hardware retienen varios cuadros antes de mostrar el primero. El cliente oficial de scrcpy logra lo mismo con la bandera de bajo retraso de FFmpeg, que no existe en MediaCodec.
+- Configura el decodificador con `KEY_LOW_LATENCY` de Android 11 y las claves de baja latencia de Qualcomm (`picture-order` para Snapdragon viejos y `low-latency` para los nuevos), Exynos, Kirin, Amlogic y MediaTek, de la más arriesgada a la más simple: se usa la primera configuración que el decodificador acepta. Los nombres de las claves son los que usa Moonlight en producción.
+
+Con «Mostrar estadísticas de video» activado, la pantalla indica cuadros por segundo, cuánto tiempo pasa cada cuadro dentro del decodificador, el bitrate, el decodificador y el modo de baja latencia que aceptó. Si el tiempo de decodificación es de varios cuadros enteros (33 ms o más a 60 fps), ese decodificador está reteniendo cuadros.
+
+## Compilar
+
+Sin Gradle, con paquetes de Ubuntu 24.04 (o WSL en Windows):
+
+```
+sudo apt-get install aapt zipalign apksigner dalvik-exchange android-sdk-platform-23 openjdk-21-jdk-headless
+./build.sh
+```
+
+Si no hay llave de publicación, `build.sh` crea una de prueba en `keystore/debug.jks`. La carpeta `keystore/` está en `.gitignore` y nunca debe subirse.
+
+## Publicar una versión
+
+La llave de publicación es la identidad de la app: Android solo instala una actualización firmada con la misma llave. Se crea una vez y se respalda fuera del repositorio (por ejemplo, en un gestor de contraseñas); si se pierde, nadie puede actualizar las instalaciones existentes.
+
+```
+mkdir -p keystore && chmod 700 keystore
+head -c 24 /dev/urandom | base64 > keystore/pass.txt && chmod 600 keystore/pass.txt
+keytool -genkeypair -keystore keystore/release.jks -storetype PKCS12 -alias pantalladual \
+  -keyalg RSA -keysize 3072 -validity 9125 -dname "CN=Pantalla Dual" \
+  -storepass:file keystore/pass.txt -keypass:file keystore/pass.txt
+```
+
+Para publicar desde GitHub, guarda en el entorno `release` del repositorio (Settings, Environments) los secretos `KEYSTORE_BASE64` (salida de `base64 -w0 keystore/release.jks`) y `KEYSTORE_PASSWORD` (contenido de `pass.txt`). Al empujar una etiqueta como `v0.4`, el flujo `release.yml` compila, firma, publica el APK con su SHA-256 en Releases y borra la llave del runner. Antes de cada versión, sube `versionCode` y `versionName` en `AndroidManifest.xml`.
+
+## Pruebas
+
+`test/` contiene un adbd simulado que verifica la autorización RSA como lo hace adbd, la copia de archivos, el arranque de los dos servidores, el video, los mensajes de control y UHID, la lista de apps y la consulta de versión de la principal. También recorre el descriptor HID como un analizador y simula toques sobre la geometría de los dos diseños.
+
+```
+javac -d build/jvm $(find src/io/github/isoledadss/dualscreen/adb src/io/github/isoledadss/dualscreen/scrcpy src/io/github/isoledadss/dualscreen/pad src/io/github/isoledadss/dualscreen/video test -name '*.java')
+java -cp build/jvm io.github.isoledadss.dualscreen.test.SelfTest
+```
+
+`tools/test_sps.py` compara la reescritura del SPS con FFmpeg: codifica flujos con libx264 (Baseline, Main, High con matrices de cuantización y HRD, 4:4:4, 10 bits, entrelazado, recorte y color, cabeceras repetidas), les quita el VUI o la restricción, aplica la corrección y verifica que la imagen decodificada sea idéntica y que cada campo del SPS sea el esperado. Necesita `ffmpeg` con libx264.
+
+## Seguridad
+
+- Mientras está conectada, la secundaria tiene permisos de depuración sobre la principal: puede instalar apps, leer archivos accesibles a ADB y controlarla. El mando virtual actúa sobre la app que tenga el foco, no solo sobre el emulador.
+- «Permitir siempre» deja autorizada la llave de la secundaria: quien tenga ese teléfono y un cable controla la principal mientras la depuración USB esté activa. Apágala al terminar (en Samsung, vuelve a encender Auto Blocker). En Opciones de desarrollador, «Revocar autorizaciones de depuración USB» borra la llave.
+- El permiso de Internet solo se usa para descargar el servidor de scrcpy, verificado por SHA-256.
+- La secundaria ideal es un teléfono dedicado: si ya no recibe parches de seguridad, mejor que no sea tu teléfono de todos los días.
+
+## Límites conocidos
+
+- Apps con protección de captura (bancos, Netflix) se ven en negro en la segunda pantalla.
+- Sin audio por la secundaria: el sonido sale de la principal.
+- La principal necesita Android 10 para la pantalla virtual. El mando HID puede fallar en versiones viejas por permisos de `/dev/uhid`; la app lo avisa.
+
+## Contribuir
+
+Cada push y pull request pasa por `build.yml`: pruebas en la JVM, la comparación del SPS contra FFmpeg y la compilación del APK. Un cambio que rompa alguna de las tres no se integra. Para reportar un problema de latencia, incluye lo que muestra «Mostrar estadísticas de video» y el modelo de los dos teléfonos.
+
+## Créditos
+
+- [scrcpy](https://github.com/Genymobile/scrcpy) (Apache 2.0): servidor que corre en la principal y protocolo de control. Ver `NOTICE`.
+- Las claves de baja latencia por fabricante se tomaron de lo que documenta [Moonlight para Android](https://github.com/moonlight-stream/moonlight-android); no se copió su código.
+
+## Licencia
+
+Apache 2.0, ver `LICENSE` y `NOTICE`. Copyright 2026 ISoledadSS.

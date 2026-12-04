@@ -1,0 +1,53 @@
+# Copyright 2026 ISoledadSS
+# SPDX-License-Identifier: Apache-2.0
+#
+# Compila y prueba en cada push y pull request. El APK que sube va firmado con una llave
+# de prueba creada en el momento: sirve para probar, no para actualizar una versión publicada.
+# Las acciones van fijadas por commit (no por etiqueta) para que nadie pueda cambiarlas por debajo.
+name: Compilar y probar
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Herramientas de Android y FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            aapt zipalign apksigner dalvik-exchange android-sdk-platform-23 ffmpeg
+
+      - name: Pruebas en la JVM
+        run: |
+          mkdir -p build/jvm
+          javac -Xlint:all -Xlint:-options -Werror -source 8 -target 8 -d build/jvm \
+            $(find src/io/github/isoledadss/dualscreen/adb src/io/github/isoledadss/dualscreen/scrcpy \
+                   src/io/github/isoledadss/dualscreen/pad src/io/github/isoledadss/dualscreen/video test -name '*.java')
+          java -cp build/jvm io.github.isoledadss.dualscreen.test.SelfTest
+
+      - name: Reescritura del SPS contra FFmpeg
+        run: python3 tools/test_sps.py
+
+      - name: APK de prueba
+        run: ./build.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: PantallaDual-prueba
+          path: build/apk/PantallaDual.apk
+          if-no-files-found: error

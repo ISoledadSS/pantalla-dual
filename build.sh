@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Copyright 2026 ISoledadSS
+# SPDX-License-Identifier: Apache-2.0
+#
+# Builds Pantalla Dual without Gradle: aapt, javac, dx, zipalign, apksigner (Ubuntu packages).
+#
+# Signing: keystore/release.jks with its password in keystore/pass.txt, or the paths in
+# KEYSTORE and KEYSTORE_PASS_FILE. Without them, a local test key is created in
+# keystore/debug.jks: fine for trying the app, useless for releases (an APK signed with
+# another key cannot update it). keystore/ is in .gitignore: never commit it.
+set -euo pipefail
+cd "$(dirname "$0")"
+AJ=/usr/lib/android-sdk/platforms/android-23/android.jar
+OUT=build/apk
+KS="${KEYSTORE:-keystore/release.jks}"
+KS_PASS="${KEYSTORE_PASS_FILE:-keystore/pass.txt}"
+
+if [ ! -f "$KS" ]; then
+  KS=keystore/debug.jks
+  KS_PASS=keystore/debug-pass.txt
+  if [ ! -f "$KS" ]; then
+    echo "Sin llave de publicación: creo una llave de prueba en $KS (no sirve para publicar)."
+    mkdir -p keystore
+    chmod 700 keystore
+    (umask 077 && head -c 24 /dev/urandom | base64 > "$KS_PASS")
+    keytool -genkeypair -keystore "$KS" -storetype PKCS12 -alias prueba -keyalg RSA -keysize 3072 \
+      -validity 9125 -dname "CN=Pantalla Dual (prueba)" \
+      -storepass:file "$KS_PASS" -keypass:file "$KS_PASS" 2>&1 | grep -v '^Picked up' || true
+    chmod 600 "$KS"
+  fi
+fi
+
+rm -rf "$OUT"
+mkdir -p "$OUT/gen" "$OUT/classes"
+
+aapt package -f -m -J "$OUT/gen" -M AndroidManifest.xml -S res -I "$AJ" -F "$OUT/resources.apk"
+javac -Xlint:all -Xlint:-options -Werror -source 8 -target 8 -bootclasspath "$AJ" -d "$OUT/classes" \
+  $(find src "$OUT/gen" -name '*.java') 2>&1 | grep -v '^Picked up' || true
+test -f "$OUT/classes/io/github/isoledadss/dualscreen/android/MainActivity.class"
+dalvik-exchange --dex --min-sdk-version=24 --output="$OUT/classes.dex" "$OUT/classes" 2>&1 | grep -v '^Picked up' || true
+test -f "$OUT/classes.dex"
+cp "$OUT/resources.apk" "$OUT/unsigned.apk"
+(cd "$OUT" && aapt add unsigned.apk classes.dex > /dev/null)
+zipalign -f -p 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
+apksigner sign --ks "$KS" --ks-pass "file:$KS_PASS" --min-sdk-version 24 \
+  --out "$OUT/PantallaDual.apk" "$OUT/aligned.apk" 2>&1 | grep -v '^Picked up' || true
+apksigner verify -v --min-sdk-version 24 "$OUT/PantallaDual.apk" 2>&1 | grep -E "Verifies|v[123] scheme|DOES NOT|ERROR" || true
+echo "APK: $OUT/PantallaDual.apk (firmado con $KS)"

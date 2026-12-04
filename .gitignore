@@ -1,0 +1,14 @@
+# Compilados
+build/
+dist/
+*.apk
+*.class
+
+# Llaves de firma: nunca al repositorio
+keystore/
+*.jks
+*.keystore
+pass.txt
+
+# Pruebas locales
+tmp_test/
