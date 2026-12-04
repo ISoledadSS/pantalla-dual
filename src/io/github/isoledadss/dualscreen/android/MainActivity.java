@@ -13,10 +13,14 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
+import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbManager;
 import android.net.Uri;
@@ -39,15 +43,11 @@ import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
-import android.widget.Button;
-import android.widget.CheckBox;
-import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ListView;
-import android.widget.RadioButton;
-import android.widget.RadioGroup;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -77,56 +77,35 @@ public final class MainActivity extends Activity {
     private static final String ACTION_USB_PERMISSION = "io.github.isoledadss.dualscreen.USB_PERMISSION";
     private static final int REQUEST_PICK_SERVER = 1;
 
-    private static final int BG = Color.rgb(16, 24, 38);
-    private static final int ACCENT = Color.rgb(46, 196, 182);
-    private static final int MUTED = Color.rgb(170, 180, 195);
+    /** Dark surfaces over the video during a session. */
+    private static final int SESSION_SURFACE = Color.rgb(23, 27, 34);
+    private static final int SESSION_LINE = Color.rgb(36, 42, 53);
+    private static final int SESSION_ACCENT = Color.rgb(45, 212, 191);
+    private static final int SESSION_ERROR = Color.rgb(248, 113, 113);
 
-    private static final String PREFS = "ajustes";
-    private static final String PREF_PAD = "controles";
-    private static final String PREF_VIBRATE = "vibrar";
-    private static final String PREF_STYLE = "diseno";
-    private static final String PREF_STATS = "estadisticas";
-
-    private static final String HELP = "Dos papeles:\n"
-            + "Principal: el teléfono donde corren las apps y los emuladores (Android 10 o superior). No "
-            + "necesita esta app, solo la depuración USB.\n"
-            + "Secundaria: este teléfono (Android 7 o superior), con la app y el adaptador OTG. Es el anfitrión "
-            + "USB: alimenta el cable y muestra la pantalla.\n\n"
-            + "Antes de conectar:\n"
-            + "1. En el principal: Opciones de desarrollador, Depuración USB activada. En Samsung, apaga también "
-            + "Auto Blocker.\n"
-            + "2. En este teléfono: adaptador OTG (USB-C a USB-A) y un cable USB-A a USB-C que transmita datos. "
-            + "Con un cable C a C los papeles USB los negocian los teléfonos y pueden quedar al revés.\n"
-            + "3. La primera vez, el principal pregunta «¿Permitir depuración USB?». Marca «Permitir siempre» y acepta.\n\n"
-            + "Modo emulador: en el principal abre Azahar (3DS) o el fork de melonDS con doble pantalla (DS) y "
-            + "elige la pantalla de abajo para la pantalla secundaria.\n\n"
-            + "Controles: con la casilla activada, este teléfono muestra la pantalla de abajo rodeada de "
-            + "controles (diseño 3DS o DS). El principal los ve como un mando real. En Azahar: Ajustes, "
-            + "Controles, «Mapeo de Mando Automático», y toca A aquí cuando lo pida (si tu versión no lo tiene, "
-            + "asigna cada botón tocándolo aquí); luego, en el menú del juego, apaga «Mostrar superposición de "
-            + "controles». En melonDS asigna cada botón en su configuración de entrada.\n\n"
-            + "Durante el uso: en pantalla extendida, el botón Atrás de este teléfono es el Atrás del principal; "
-            + "en modo emulador abre el menú (también con el botón ···).\n\n"
-            + "Seguridad: mientras está conectado, este teléfono controla el principal con permisos de "
-            + "depuración. Al terminar, apaga la depuración USB (y en Samsung vuelve a encender Auto Blocker).\n\n"
-            + "Código abierto, licencia Apache 2.0: github.com/ISoledadSS/pantalla-dual. Usa el servidor de "
-            + "scrcpy (Apache 2.0, Genymobile).";
+    static final String PREFS = "ajustes";
+    static final String PREF_PAD = "controles";
+    static final String PREF_VIBRATE = "vibrar";
+    static final String PREF_STYLE = "diseno";
+    static final String PREF_STATS = "estadisticas";
+    static final String PREF_LAST_MODEL = "ultimo_modelo";
 
     private Handler ui;
     private UsbManager usbManager;
     private SharedPreferences prefs;
 
     // Setup page
-    private TextView serverStatus;
-    private TextView statusText;
-    private Button downloadButton;
-    private Button pickButton;
+    private HomeScreen home;
+    private boolean homeDark;
+    private boolean downloading;
 
     // Display page
     private boolean displayMode;
     private FrameLayout displayRoot;
     private SurfaceView surfaceView;
     private TextView overlayText;
+    private LinearLayout overlayCard;
+    private ProgressBar overlaySpinner;
     private TextView statsText;
     private LinearLayout toolbar;
     private Surface currentSurface;
@@ -173,12 +152,17 @@ public final class MainActivity extends Activity {
                     emulatorMode = pendingEmulatorMode;
                     beginSession(device);
                 } else if (!granted) {
-                    setStatus("Sin el permiso USB no puedo hablar con el teléfono principal.");
+                    setStatus(HomeScreen.ERROR, "Falta el permiso USB",
+                            "Sin él no puedo hablar con el teléfono principal.");
                 }
             } else if (UsbManager.ACTION_USB_DEVICE_DETACHED.equals(action)) {
                 if (displayMode) {
                     stopSession("Se desconectó el cable.");
+                } else {
+                    refreshConnectionStatus();
                 }
+            } else if (UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(action) && !displayMode) {
+                refreshConnectionStatus();
             }
         }
     };
@@ -191,18 +175,16 @@ public final class MainActivity extends Activity {
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         IntentFilter filter = new IntentFilter(ACTION_USB_PERMISSION);
         filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
+        filter.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);
         registerReceiver(usbReceiver, filter);
         showSetup();
-        if (UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(getIntent().getAction())) {
-            setStatus("Teléfono principal conectado. Elige un modo.");
-        }
     }
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         if (UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(intent.getAction()) && !displayMode) {
-            setStatus("Teléfono principal conectado. Elige un modo.");
+            refreshConnectionStatus();
         }
     }
 
@@ -211,6 +193,15 @@ public final class MainActivity extends Activity {
         unregisterReceiver(usbReceiver);
         stopSessionQuietly();
         super.onDestroy();
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        boolean dark = (newConfig.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        if (!displayMode && home != null && dark != homeDark) {
+            showSetup(); // the session screen is always dark, so only the first page is rebuilt
+        }
     }
 
     @Override
@@ -248,85 +239,105 @@ public final class MainActivity extends Activity {
         displayRoot = null;
         surfaceView = null;
         overlayText = null;
+        overlayCard = null;
+        overlaySpinner = null;
         statsText = null;
         ui.removeCallbacks(statsTick);
         toolbar = null;
         currentSurface = null;
         padView = null;
 
-        ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(BG);
-        LinearLayout column = new LinearLayout(this);
-        column.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(20);
-        column.setPadding(pad, pad, pad, pad);
-        scroll.addView(column);
-
-        column.addView(text("Pantalla Dual", 28, Color.WHITE, true));
-        column.addView(text("Usa este teléfono como segunda pantalla de otro Android, por cable USB.", 15, MUTED,
-                false));
-        column.addView(spacer(16));
-
-        serverStatus = text("", 14, Color.WHITE, false);
-        column.addView(serverStatus);
-        downloadButton = button("Descargar servidor scrcpy " + ServerFile.VERSION + " (una vez, con Wi-Fi)", false);
-        downloadButton.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                downloadServer();
-            }
-        });
-        column.addView(downloadButton);
-        pickButton = button("Elegir el archivo del servidor", false);
-        pickButton.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                pickServerFile();
-            }
-        });
-        column.addView(pickButton);
-        column.addView(spacer(12));
-
-        Button extended = button("Pantalla extendida", true);
-        extended.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                startMode(false);
-            }
-        });
-        column.addView(extended);
-        Button emulator = button("Modo emulador (pantalla de abajo)", true);
-        emulator.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                startMode(true);
-            }
-        });
-        column.addView(emulator);
-        column.addView(checkBox("Controles en esta pantalla (modo emulador)", PREF_PAD, true));
-        column.addView(styleChoice());
-        column.addView(checkBox("Vibrar al pulsar los controles", PREF_VIBRATE, true));
-        column.addView(checkBox("Mostrar estadísticas de video (latencia)", PREF_STATS, false));
-        column.addView(spacer(12));
-
-        statusText = text("", 15, ACCENT, false);
-        column.addView(statusText);
-        column.addView(spacer(12));
-        column.addView(text(HELP, 13, MUTED, false));
-        column.addView(spacer(12));
-        column.addView(text("¿Este es el teléfono principal? Aquí no hace falta la app: activa la depuración "
-                + "USB y conecta el otro teléfono con el adaptador OTG.", 13, MUTED, false));
-        Button developer = button("Abrir opciones de desarrollador", false);
-        developer.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                openDeveloperOptions();
-            }
-        });
-        column.addView(developer);
-
-        setContentView(scroll);
+        Palette palette = Palette.of(this);
+        homeDark = palette.dark;
+        applySetupChrome(palette);
+        home = new HomeScreen(this, palette, prefs, versionName(), homeActions);
+        setContentView(home.root());
+        refreshConnectionStatus();
         refreshServerStatus();
+        if (downloading) {
+            home.setDownloading(true);
+            setStatus(HomeScreen.WORKING, "Descargando el servidor", "Desde GitHub, una sola vez.");
+        }
+    }
+
+    private final HomeScreen.Actions homeActions = new HomeScreen.Actions() {
+        @Override
+        public void onStartMode(boolean emulator) {
+            startMode(emulator);
+        }
+
+        @Override
+        public void onDownloadServer() {
+            downloadServer();
+        }
+
+        @Override
+        public void onPickServer() {
+            pickServerFile();
+        }
+
+        @Override
+        public void onOpenDeveloperOptions() {
+            openDeveloperOptions();
+        }
+
+        @Override
+        public void onOpenRepository() {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://" + HomeScreen.REPOSITORY)));
+            } catch (ActivityNotFoundException e) {
+                Toast.makeText(MainActivity.this, HomeScreen.REPOSITORY, Toast.LENGTH_LONG).show();
+            }
+        }
+    };
+
+    /** Status and navigation bars in the page's color, with dark icons on the light theme. */
+    private void applySetupChrome(Palette palette) {
+        getWindow().setStatusBarColor(palette.bg);
+        getWindow().setNavigationBarColor(palette.bg);
+        getWindow().setBackgroundDrawable(new ColorDrawable(palette.bg));
+        int flags = View.SYSTEM_UI_FLAG_VISIBLE;
+        if (!palette.dark) {
+            flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            if (Build.VERSION.SDK_INT >= 26) {
+                flags |= 0x00000010; // SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR (API 26)
+            }
+        }
+        getWindow().getDecorView().setSystemUiVisibility(flags);
+    }
+
+    private String versionName() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (PackageManager.NameNotFoundException e) {
+            return "";
+        }
+    }
+
+    /** What the cable shows right now; replaces any older message. */
+    private void refreshConnectionStatus() {
+        if (home == null || displayMode) {
+            return;
+        }
+        boolean attached = false;
+        boolean adb = false;
+        for (UsbDevice d : usbManager.getDeviceList().values()) {
+            attached = true;
+            if (UsbAdbTransport.findAdbInterface(d) != null) {
+                adb = true;
+            }
+        }
+        if (adb) {
+            String model = prefs.getString(PREF_LAST_MODEL, "");
+            home.setStatus(HomeScreen.OK, "Teléfono principal conectado",
+                    model.isEmpty() ? "Elige un modo para empezar." : model);
+        } else if (attached) {
+            home.setStatus(HomeScreen.ERROR, "Conectado, pero sin depuración USB",
+                    "Actívala en las opciones de desarrollador del principal (en Samsung, apaga Auto Blocker).");
+        } else {
+            home.setStatus(HomeScreen.NEUTRAL, "Conecta el teléfono principal",
+                    "Cable USB con adaptador OTG en este teléfono.");
+        }
     }
 
     private void refreshServerStatus() {
@@ -337,18 +348,8 @@ public final class MainActivity extends Activity {
                 ui.post(new Runnable() {
                     @Override
                     public void run() {
-                        if (serverStatus == null) {
-                            return;
-                        }
-                        if (ready) {
-                            serverStatus.setText("Servidor scrcpy " + ServerFile.VERSION + ": listo y verificado.");
-                            downloadButton.setVisibility(View.GONE);
-                            pickButton.setVisibility(View.GONE);
-                        } else {
-                            serverStatus.setText("Falta el servidor oficial de scrcpy " + ServerFile.VERSION
-                                    + ". Se descarga una sola vez y se verifica su huella SHA-256.");
-                            downloadButton.setVisibility(View.VISIBLE);
-                            pickButton.setVisibility(View.VISIBLE);
+                        if (home != null) {
+                            home.setServerReady(ready);
                         }
                     }
                 });
@@ -357,12 +358,18 @@ public final class MainActivity extends Activity {
     }
 
     private void downloadServer() {
-        downloadButton.setEnabled(false);
-        setStatus("Descargando el servidor desde GitHub...");
+        if (downloading) {
+            return;
+        }
+        downloading = true;
+        if (home != null) {
+            home.setDownloading(true);
+        }
+        setStatus(HomeScreen.WORKING, "Descargando el servidor", "Desde GitHub, una sola vez.");
         new Thread(new Runnable() {
             @Override
             public void run() {
-                String result;
+                String error = null;
                 try {
                     ServerFile.download(MainActivity.this, new ServerFile.Progress() {
                         @Override
@@ -370,24 +377,27 @@ public final class MainActivity extends Activity {
                             ui.post(new Runnable() {
                                 @Override
                                 public void run() {
-                                    setStatus("Descargando... " + (bytes / 1024) + " KB");
+                                    setStatus(HomeScreen.WORKING, "Descargando el servidor", (bytes / 1024) + " KB");
                                 }
                             });
                         }
                     });
-                    result = "Servidor descargado y verificado.";
                 } catch (IOException e) {
-                    result = "No se pudo descargar: " + e.getMessage()
-                            + ". Conecta este teléfono a Wi-Fi o usa «Elegir el archivo».";
+                    error = e.getMessage() + ". Conecta este teléfono a Wi-Fi o usa «Elegir archivo».";
                 }
-                final String message = result;
+                final String problem = error;
                 ui.post(new Runnable() {
                     @Override
                     public void run() {
-                        if (downloadButton != null) {
-                            downloadButton.setEnabled(true);
+                        downloading = false;
+                        if (home != null) {
+                            home.setDownloading(false);
                         }
-                        setStatus(message);
+                        if (problem == null) {
+                            setStatus(HomeScreen.OK, "Servidor descargado y verificado", null);
+                        } else {
+                            setStatus(HomeScreen.ERROR, "No se pudo descargar", problem);
+                        }
                         refreshServerStatus();
                     }
                 });
@@ -402,7 +412,7 @@ public final class MainActivity extends Activity {
         try {
             startActivityForResult(intent, REQUEST_PICK_SERVER);
         } catch (RuntimeException e) {
-            setStatus("No hay un selector de archivos disponible.");
+            setStatus(HomeScreen.ERROR, "No hay un selector de archivos", null);
         }
     }
 
@@ -413,22 +423,25 @@ public final class MainActivity extends Activity {
             return;
         }
         final Uri uri = data.getData();
-        setStatus("Verificando el archivo...");
+        setStatus(HomeScreen.WORKING, "Verificando el archivo", null);
         new Thread(new Runnable() {
             @Override
             public void run() {
-                String result;
+                String error = null;
                 try {
                     ServerFile.importFrom(MainActivity.this, uri);
-                    result = "Servidor verificado y guardado.";
                 } catch (IOException e) {
-                    result = e.getMessage();
+                    error = e.getMessage();
                 }
-                final String message = result;
+                final String problem = error;
                 ui.post(new Runnable() {
                     @Override
                     public void run() {
-                        setStatus(message);
+                        if (problem == null) {
+                            setStatus(HomeScreen.OK, "Servidor verificado y guardado", null);
+                        } else {
+                            setStatus(HomeScreen.ERROR, "Ese archivo no sirve", problem);
+                        }
                         refreshServerStatus();
                     }
                 });
@@ -441,7 +454,7 @@ public final class MainActivity extends Activity {
             return;
         }
         if (!ServerFile.isReady(this)) {
-            setStatus("Primero descarga el servidor (botón de arriba).");
+            setStatus(HomeScreen.ERROR, "Falta el servidor de scrcpy", "Descárgalo con el botón «Descargar», aquí abajo.");
             return;
         }
         UsbDevice device = null;
@@ -454,11 +467,13 @@ public final class MainActivity extends Activity {
             }
         }
         if (device == null) {
-            setStatus(somethingAttached
-                    ? "Veo el teléfono principal, pero sin depuración USB. Actívala en Opciones de desarrollador "
-                    + "(en Samsung, apaga también Auto Blocker)."
-                    : "No encuentro el teléfono principal. Revisa el adaptador OTG en este teléfono y que el cable "
-                    + "transmita datos.");
+            if (somethingAttached) {
+                setStatus(HomeScreen.ERROR, "Conectado, pero sin depuración USB",
+                        "Actívala en las opciones de desarrollador del principal (en Samsung, apaga Auto Blocker).");
+            } else {
+                setStatus(HomeScreen.ERROR, "No encuentro el teléfono principal",
+                        "Revisa el adaptador OTG en este teléfono y que el cable transmita datos.");
+            }
             return;
         }
         if (usbManager.hasPermission(device)) {
@@ -470,7 +485,7 @@ public final class MainActivity extends Activity {
             i.setPackage(getPackageName());
             PendingIntent pi = PendingIntent.getBroadcast(this, 0, i, PendingIntent.FLAG_UPDATE_CURRENT);
             usbManager.requestPermission(device, pi);
-            setStatus("Acepta el permiso de USB en esta pantalla.");
+            setStatus(HomeScreen.WORKING, "Acepta el permiso de USB", "Aparece en esta pantalla.");
         }
     }
 
@@ -545,6 +560,9 @@ public final class MainActivity extends Activity {
                 // not essential: the server reports what it cannot do
             }
             mainModel = info != null ? info.displayName() : "";
+            if (!mainModel.isEmpty()) {
+                prefs.edit().putString(PREF_LAST_MODEL, mainModel).apply();
+            }
             final String name = mainLabel(false);
             if (info != null && !info.supportsVirtualDisplay()) {
                 throw new IOException(mainLabel(true) + " tiene Android " + info.release + ". La pantalla virtual "
@@ -639,7 +657,7 @@ public final class MainActivity extends Activity {
                             : pc != null
                             ? "Listo. Abre el emulador en " + name + ": la pantalla de abajo aparecerá aquí. "
                             + "Los controles ya funcionan como un mando conectado al teléfono principal."
-                            : "Listo. Abre el emulador en " + name + ": la pantalla de abajo aparecerá aquí.");
+                            : "Listo. Abre el emulador en " + name + ": la pantalla de abajo aparecerá aquí.", false);
                     Toast.makeText(MainActivity.this, emulatorMode
                             ? "Para salir: botón ··· o tu botón Atrás."
                             : "Menú: botón ··· arriba a la derecha.", Toast.LENGTH_LONG).show();
@@ -793,7 +811,7 @@ public final class MainActivity extends Activity {
         stopSessionQuietly();
         showSetup();
         if (message != null) {
-            setStatus(message);
+            setStatus(HomeScreen.ERROR, "Se cerró la conexión", message);
         }
     }
 
@@ -844,11 +862,15 @@ public final class MainActivity extends Activity {
     // ------------------------------------------------------------------ display page
 
     private void showDisplay() {
+        home = null;
         displayMode = true;
         firstFrameShown = false;
         videoWidth = 0;
         videoHeight = 0;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        getWindow().setStatusBarColor(Color.BLACK);
+        getWindow().setNavigationBarColor(Color.BLACK);
+        getWindow().setBackgroundDrawable(new ColorDrawable(Color.BLACK));
         applyImmersive();
 
         displayRoot = new FrameLayout(this);
@@ -869,22 +891,34 @@ public final class MainActivity extends Activity {
             surfaceView.setOnTouchListener(touchListener);
         }
 
-        overlayText = text("", 16, Color.WHITE, false);
-        overlayText.setGravity(Gravity.CENTER);
-        overlayText.setPadding(dp(18), dp(14), dp(18), dp(14));
-        overlayText.setBackground(rounded(Color.argb(200, 16, 24, 38), dp(12)));
+        overlayCard = new LinearLayout(this);
+        overlayCard.setOrientation(LinearLayout.HORIZONTAL);
+        overlayCard.setGravity(Gravity.CENTER_VERTICAL);
+        overlayCard.setPadding(dp(18), dp(14), dp(20), dp(14));
+        GradientDrawable cardBg = rounded(SESSION_SURFACE, dp(18));
+        cardBg.setStroke(Math.max(1, dp(1)), SESSION_LINE);
+        overlayCard.setBackground(cardBg);
+        overlaySpinner = new ProgressBar(this, null, android.R.attr.progressBarStyleSmall);
+        overlaySpinner.setIndeterminateTintList(ColorStateList.valueOf(SESSION_ACCENT));
+        LinearLayout.LayoutParams spl = new LinearLayout.LayoutParams(dp(18), dp(18));
+        spl.rightMargin = dp(12);
+        overlayCard.addView(overlaySpinner, spl);
+        overlayText = text("", 15, Color.WHITE, false);
+        overlayText.setLineSpacing(dp(2), 1f);
+        overlayCard.addView(overlayText, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         FrameLayout.LayoutParams olp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
         olp.leftMargin = dp(24);
         olp.rightMargin = dp(24);
-        displayRoot.addView(overlayText, olp);
+        displayRoot.addView(overlayCard, olp);
 
         statsText = null;
         if (prefs.getBoolean(PREF_STATS, false)) {
             statsText = text("", 11, Color.WHITE, false);
             statsText.setTypeface(Typeface.MONOSPACE);
             statsText.setPadding(dp(8), dp(4), dp(8), dp(4));
-            statsText.setBackground(rounded(Color.argb(150, 0, 0, 0), dp(8)));
+            statsText.setBackground(rounded(Color.argb(170, 14, 17, 22), dp(10)));
             FrameLayout.LayoutParams slp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                     Gravity.TOP | Gravity.CENTER_HORIZONTAL);
@@ -897,7 +931,9 @@ public final class MainActivity extends Activity {
         if (!padMode) { // with controls, ··· sits between SELECT and START
             TextView menu = text("···", 20, Color.WHITE, true);
             menu.setGravity(Gravity.CENTER);
-            menu.setBackground(rounded(Color.argb(110, 0, 0, 0), dp(18)));
+            GradientDrawable menuBg = rounded(Color.argb(200, 23, 27, 34), dp(18));
+            menuBg.setStroke(Math.max(1, dp(1)), SESSION_LINE);
+            menu.setBackground(menuBg);
             menu.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -913,7 +949,9 @@ public final class MainActivity extends Activity {
         toolbar = new LinearLayout(this);
         toolbar.setOrientation(LinearLayout.HORIZONTAL);
         toolbar.setPadding(dp(6), dp(6), dp(6), dp(6));
-        toolbar.setBackground(rounded(Color.argb(220, 16, 24, 38), dp(14)));
+        GradientDrawable barBg = rounded(SESSION_SURFACE, dp(18));
+        barBg.setStroke(Math.max(1, dp(1)), SESSION_LINE);
+        toolbar.setBackground(barBg);
         if (!emulatorMode) {
             toolbar.addView(toolbarButton("Atrás", new View.OnClickListener() {
                 @Override
@@ -1191,16 +1229,22 @@ public final class MainActivity extends Activity {
         }
     };
 
+    /** Message card over the video; the spinner shows while something is still being set up. */
     private void showOverlay(String message) {
+        showOverlay(message, true);
+    }
+
+    private void showOverlay(String message, boolean busy) {
         if (overlayText != null) {
             overlayText.setText(message);
-            overlayText.setVisibility(View.VISIBLE);
+            overlaySpinner.setVisibility(busy ? View.VISIBLE : View.GONE);
+            overlayCard.setVisibility(View.VISIBLE);
         }
     }
 
     private void hideOverlay() {
-        if (overlayText != null) {
-            overlayText.setVisibility(View.GONE);
+        if (overlayCard != null) {
+            overlayCard.setVisibility(View.GONE);
         }
     }
 
@@ -1285,9 +1329,9 @@ public final class MainActivity extends Activity {
 
     // ------------------------------------------------------------------ small helpers
 
-    private void setStatus(String message) {
-        if (statusText != null) {
-            statusText.setText(message);
+    private void setStatus(int kind, String title, String detail) {
+        if (home != null) {
+            home.setStatus(kind, title, detail);
         }
     }
 
@@ -1297,80 +1341,10 @@ public final class MainActivity extends Activity {
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         t.setTextColor(color);
         if (bold) {
-            t.setTypeface(Typeface.DEFAULT_BOLD);
+            t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         }
         t.setLineSpacing(0f, 1.15f);
         return t;
-    }
-
-    private Button button(String label, boolean primary) {
-        Button b = new Button(this);
-        b.setText(label);
-        b.setAllCaps(false);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, primary ? 17 : 14);
-        b.setTextColor(primary ? BG : Color.WHITE);
-        b.setBackground(rounded(primary ? ACCENT : Color.rgb(40, 52, 72), dp(10)));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, primary ? dp(56) : dp(46));
-        lp.topMargin = dp(8);
-        b.setLayoutParams(lp);
-        return b;
-    }
-
-    /** A setting stored right away. */
-    private CheckBox checkBox(String label, final String key, boolean byDefault) {
-        CheckBox box = new CheckBox(this);
-        box.setText(label);
-        box.setTextColor(Color.WHITE);
-        box.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        box.setButtonTintList(ColorStateList.valueOf(ACCENT));
-        box.setChecked(prefs.getBoolean(key, byDefault));
-        box.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
-            @Override
-            public void onCheckedChanged(CompoundButton button, boolean checked) {
-                prefs.edit().putBoolean(key, checked).apply();
-            }
-        });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(6);
-        box.setLayoutParams(lp);
-        return box;
-    }
-
-    /** 3DS or DS controls; stored right away. */
-    private View styleChoice() {
-        RadioGroup group = new RadioGroup(this);
-        group.setOrientation(RadioGroup.HORIZONTAL);
-        String[] labels = {"Diseño 3DS", "Diseño DS"};
-        final int[] styles = {PadLayout.STYLE_3DS, PadLayout.STYLE_DS};
-        int current = prefs.getInt(PREF_STYLE, PadLayout.STYLE_3DS);
-        for (int i = 0; i < labels.length; i++) {
-            RadioButton b = new RadioButton(this);
-            b.setId(View.generateViewId());
-            b.setText(labels[i]);
-            b.setTextColor(Color.WHITE);
-            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-            b.setButtonTintList(ColorStateList.valueOf(ACCENT));
-            final int style = styles[i];
-            b.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
-                @Override
-                public void onCheckedChanged(CompoundButton button, boolean checked) {
-                    if (checked) {
-                        prefs.edit().putInt(PREF_STYLE, style).apply();
-                    }
-                }
-            });
-            group.addView(b);
-            if (style == current) {
-                group.check(b.getId());
-            }
-        }
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.leftMargin = dp(32);
-        group.setLayoutParams(lp);
-        return group;
     }
 
     /** Developer options, or "About phone" where they are still hidden. */
@@ -1388,25 +1362,15 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private Button toolbarButton(String label, View.OnClickListener listener) {
-        Button b = new Button(this);
-        b.setText(label);
-        b.setAllCaps(false);
-        b.setTextColor(Color.WHITE);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        b.setBackground(rounded(Color.rgb(40, 52, 72), dp(10)));
+    private TextView toolbarButton(String label, View.OnClickListener listener) {
+        TextView b = text(label, 14, label.equals("Salir") ? SESSION_ERROR : Color.WHITE, true);
+        b.setGravity(Gravity.CENTER);
+        b.setPadding(dp(16), 0, dp(16), 0);
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(Color.argb(40, 255, 255, 255)), null,
+                rounded(Color.WHITE, dp(12))));
         b.setOnClickListener(listener);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(76), dp(42));
-        lp.leftMargin = dp(3);
-        lp.rightMargin = dp(3);
-        b.setLayoutParams(lp);
+        b.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)));
         return b;
-    }
-
-    private View spacer(int heightDp) {
-        View v = new View(this);
-        v.setLayoutParams(new LinearLayout.LayoutParams(1, dp(heightDp)));
-        return v;
     }
 
     private GradientDrawable rounded(int color, int radius) {

@@ -1,7 +1,8 @@
 # Copyright 2026 ISoledadSS
 # SPDX-License-Identifier: Apache-2.0
 #
-# Publica una versión al empujar una etiqueta vX.Y (por ejemplo v0.4). Firma con la llave de
+# Publica una versión al empujar una etiqueta vX.Y (por ejemplo v0.5) o desde la pestaña Actions
+# (Publicar versión, Run workflow), que crea la etiqueta sobre main. Firma con la llave de
 # publicación guardada en los secretos KEYSTORE_BASE64 (el .jks en base64) y KEYSTORE_PASSWORD,
 # de preferencia dentro del entorno "release" para que solo este trabajo pueda leerlos.
 # La llave solo existe en el disco temporal del runner y se borra al terminar.
@@ -10,12 +11,20 @@ name: Publicar versión
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versión, igual a versionName del manifiesto con una v delante (por ejemplo v0.5)'
+        required: true
+        type: string
 
 permissions:
   contents: write
 
 jobs:
   release:
+    # Desde Actions solo se publica lo que está en main.
+    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     environment: release
     steps:
@@ -28,11 +37,35 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      - name: Versión
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then TAG="$INPUT_VERSION"; else TAG="$GITHUB_REF_NAME"; fi
+          if ! [[ "$TAG" =~ ^v[0-9]+(\.[0-9]+){1,2}$ ]]; then
+            echo "La versión debe tener la forma v0.5 o v1.0.1."
+            exit 1
+          fi
+          NAME=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' AndroidManifest.xml)
+          if [ "v$NAME" != "$TAG" ]; then
+            echo "AndroidManifest.xml dice versionName=$NAME, pero la versión es $TAG."
+            exit 1
+          fi
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+
       - name: Herramientas de Android
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             aapt zipalign apksigner dalvik-exchange android-sdk-platform-23
+
+      - name: Pruebas en la JVM
+        run: |
+          mkdir -p build/jvm
+          javac -Xlint:all -Xlint:-options -Werror -source 8 -target 8 -d build/jvm \
+            $(find src/io/github/isoledadss/dualscreen/adb src/io/github/isoledadss/dualscreen/scrcpy \
+                   src/io/github/isoledadss/dualscreen/pad src/io/github/isoledadss/dualscreen/video test -name '*.java')
+          java -cp build/jvm io.github.isoledadss.dualscreen.test.SelfTest
 
       - name: Llave de firma
         env:
@@ -54,8 +87,8 @@ jobs:
           KEYSTORE_PASS_FILE: ${{ runner.temp }}/firma/pass.txt
         run: |
           ./build.sh
-          cp build/apk/PantallaDual.apk "PantallaDual-${GITHUB_REF_NAME}.apk"
-          sha256sum "PantallaDual-${GITHUB_REF_NAME}.apk" > "PantallaDual-${GITHUB_REF_NAME}.apk.sha256"
+          cp build/apk/PantallaDual.apk "PantallaDual-${TAG}.apk"
+          sha256sum "PantallaDual-${TAG}.apk" > "PantallaDual-${TAG}.apk.sha256"
 
       - name: Borrar la llave
         if: always()
@@ -65,6 +98,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" \
-            "PantallaDual-${GITHUB_REF_NAME}.apk" "PantallaDual-${GITHUB_REF_NAME}.apk.sha256" \
-            --title "Pantalla Dual ${GITHUB_REF_NAME}" --generate-notes
+          gh release create "$TAG" --target "$GITHUB_SHA" \
+            "PantallaDual-${TAG}.apk" "PantallaDual-${TAG}.apk.sha256" \
+            --title "Pantalla Dual ${TAG}" --generate-notes

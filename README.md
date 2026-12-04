@@ -28,7 +28,7 @@ En términos USB los papeles van al revés de lo que sugiere el nombre: la secun
 
 ## Controles
 
-Con la casilla «Controles en esta pantalla», el modo emulador pone la pantalla de abajo en 4:3 al centro (1120x840 en una pantalla de 1920x1080) y los controles alrededor:
+Con «Controles en pantalla» activado, el modo emulador pone la pantalla de abajo en 4:3 al centro (1120x840 en una pantalla de 1920x1080) y los controles alrededor:
 
 - Diseño 3DS: L, ZL, Circle Pad y cruceta a la izquierda; ZR, R, ABXY y C-Stick a la derecha; SELECT, menú y START debajo.
 - Diseño DS: L y una cruceta más grande a la izquierda; R y ABXY a la derecha; SELECT, menú y START debajo.
@@ -47,7 +47,7 @@ Hay dos caminos con retrasos distintos. Los botones van del toque al mando HID d
 - La app reescribe el SPS de H.264 para declarar que no hay reordenamiento de cuadros (`bitstream_restriction_flag = 1`, `max_num_reorder_frames = 0`, `max_dec_frame_buffering = max_num_ref_frames`). Sin eso, muchos decodificadores por hardware retienen varios cuadros antes de mostrar el primero. El cliente oficial de scrcpy logra lo mismo con la bandera de bajo retraso de FFmpeg, que no existe en MediaCodec.
 - Configura el decodificador con `KEY_LOW_LATENCY` de Android 11 y las claves de baja latencia de Qualcomm (`picture-order` para Snapdragon viejos y `low-latency` para los nuevos), Exynos, Kirin, Amlogic y MediaTek, de la más arriesgada a la más simple: se usa la primera configuración que el decodificador acepta. Los nombres de las claves son los que usa Moonlight en producción.
 
-Con «Mostrar estadísticas de video» activado, la pantalla indica cuadros por segundo, cuánto tiempo pasa cada cuadro dentro del decodificador, el bitrate, el decodificador y el modo de baja latencia que aceptó. Si el tiempo de decodificación es de varios cuadros enteros (33 ms o más a 60 fps), ese decodificador está reteniendo cuadros.
+Con «Estadísticas de video» activado, la pantalla indica cuadros por segundo, cuánto tiempo pasa cada cuadro dentro del decodificador, el bitrate, el decodificador y el modo de baja latencia que aceptó. Si el tiempo de decodificación es de varios cuadros enteros (33 ms o más a 60 fps), ese decodificador está reteniendo cuadros.
 
 ## Compilar
 
@@ -70,9 +70,24 @@ head -c 24 /dev/urandom | base64 > keystore/pass.txt && chmod 600 keystore/pass.
 keytool -genkeypair -keystore keystore/release.jks -storetype PKCS12 -alias pantalladual \
   -keyalg RSA -keysize 3072 -validity 9125 -dname "CN=Pantalla Dual" \
   -storepass:file keystore/pass.txt -keypass:file keystore/pass.txt
+base64 -w0 keystore/release.jks
 ```
 
-Para publicar desde GitHub, guarda en el entorno `release` del repositorio (Settings, Environments) los secretos `KEYSTORE_BASE64` (salida de `base64 -w0 keystore/release.jks`) y `KEYSTORE_PASSWORD` (contenido de `pass.txt`). Al empujar una etiqueta como `v0.4`, el flujo `release.yml` compila, firma, publica el APK con su SHA-256 en Releases y borra la llave del runner. Antes de cada versión, sube `versionCode` y `versionName` en `AndroidManifest.xml`.
+En Windows, desde PowerShell y con el `keytool` de un JDK (Android Studio trae uno en `jbr\bin`); la última línea deja el `.jks` en base64 en el portapapeles:
+
+```
+mkdir keystore
+$b = New-Object byte[] 24; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
+[Convert]::ToBase64String($b) | Set-Content -NoNewline keystore\pass.txt
+keytool -genkeypair -keystore keystore\release.jks -storetype PKCS12 -alias pantalladual `
+  -keyalg RSA -keysize 3072 -validity 9125 -dname "CN=Pantalla Dual" `
+  -storepass:file keystore\pass.txt -keypass:file keystore\pass.txt
+[Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path keystore\release.jks))) | Set-Clipboard
+```
+
+`keystore/` está en `.gitignore`. Si el historial del portapapeles de Windows está activo (Win+V), borra esas entradas después de pegarlas.
+
+Para publicar desde GitHub, guarda en el entorno `release` del repositorio (Settings, Environments) los secretos `KEYSTORE_BASE64` (el `.jks` en base64) y `KEYSTORE_PASSWORD` (contenido de `pass.txt`). Luego, en Actions, «Publicar versión», «Run workflow» con la versión (por ejemplo `v0.5`); empujar una etiqueta con ese nombre hace lo mismo. El flujo `release.yml` corre las pruebas en la JVM, comprueba que la versión coincida con `versionName` de `AndroidManifest.xml`, compila, firma, publica el APK con su SHA-256 en Releases y borra la llave del runner. Antes de cada versión, sube `versionCode` y `versionName`.
 
 ## Pruebas
 
@@ -100,7 +115,7 @@ java -cp build/jvm io.github.isoledadss.dualscreen.test.SelfTest
 
 ## Contribuir
 
-Cada push y pull request pasa por `build.yml`: pruebas en la JVM, la comparación del SPS contra FFmpeg y la compilación del APK. Un cambio que rompa alguna de las tres no se integra. Para reportar un problema de latencia, incluye lo que muestra «Mostrar estadísticas de video» y el modelo de los dos teléfonos.
+Cada push y pull request pasa por `build.yml`: pruebas en la JVM, la comparación del SPS contra FFmpeg y la compilación del APK. Un cambio que rompa alguna de las tres no se integra. Para reportar un problema de latencia, incluye lo que muestra «Estadísticas de video» y el modelo de los dos teléfonos.
 
 ## Créditos
 
