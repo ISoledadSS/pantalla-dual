@@ -33,7 +33,7 @@ fi
 rm -rf "$OUT"
 mkdir -p "$OUT/gen" "$OUT/classes"
 
-aapt package -f -m -J "$OUT/gen" -M AndroidManifest.xml -S res -I "$AJ" -F "$OUT/resources.apk"
+aapt package -f -m -J "$OUT/gen" -M AndroidManifest.xml -S res -A assets -I "$AJ" -F "$OUT/resources.apk"
 javac -Xlint:all -Xlint:-options -Werror -source 8 -target 8 -bootclasspath "$AJ" -d "$OUT/classes" \
   $(find src "$OUT/gen" -name '*.java') 2>&1 | grep -v '^Picked up' || true
 test -f "$OUT/classes/io/github/isoledadss/dualscreen/android/MainActivity.class"

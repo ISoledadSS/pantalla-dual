@@ -27,15 +27,13 @@ import android.widget.TextView;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
-import io.github.isoledadss.dualscreen.R;
 import io.github.isoledadss.dualscreen.pad.PadLayout;
 
 /**
- * The first screen: connection status, the two modes as cards, settings as rows with
- * switches, and the help folded into sections. Flat: one surface color, thin borders, no
- * shadows; every color comes from Palette, so it follows the system's light or dark theme.
+ * The first screen, laid out like a printed page: the mark and the name over a rule, the
+ * connection status, the two modes as a list, the settings as rows and the help as links
+ * that unfold. No cards: only type, thin lines and one blue for what can be touched.
  */
 final class HomeScreen {
 
@@ -58,16 +56,18 @@ final class HomeScreen {
 
     static final String REPOSITORY = "github.com/ISoledadSS/pantalla-dual";
 
-    private static final String HELP_CONNECT = "Principal: el teléfono donde corren las apps y los emuladores "
-            + "(Android 10 o superior). Solo necesita la depuración USB activada.\n\n"
-            + "Secundaria: este teléfono (Android 7 o superior). Lleva la app y el adaptador OTG: es el anfitrión "
-            + "USB, alimenta el cable y muestra la imagen.\n\n"
-            + "1. En el principal, activa las opciones de desarrollador y la depuración USB. En Samsung, apaga "
-            + "también Auto Blocker.\n"
-            + "2. Pon el adaptador OTG (USB-C a USB-A) en este teléfono y usa un cable USB-A a USB-C que transmita "
-            + "datos. Con un cable C a C los teléfonos negocian quién es el anfitrión y pueden quedar al revés.\n"
-            + "3. La primera vez, el principal pregunta «¿Permitir depuración USB?». Marca «Permitir siempre» y "
-            + "acepta.\n\n"
+    private static final String BEFORE = "El teléfono principal necesita Android 10 o superior y la depuración USB "
+            + "activada. Este teléfono lleva el adaptador OTG y un cable que transmita datos.";
+
+    private static final String HELP_CONNECT = "1. En el principal, abre Ajustes, Acerca del teléfono (en Samsung, "
+            + "Información de software) y toca siete veces «Número de compilación». Así aparecen las opciones de "
+            + "desarrollador.\n"
+            + "2. En las opciones de desarrollador, activa «Depuración USB». En Samsung, apaga también el Bloqueador "
+            + "automático (Ajustes, Seguridad y privacidad), porque bloquea los comandos por cable.\n"
+            + "3. Pon el adaptador OTG en este teléfono y conecta el cable al principal. Con un cable USB-C a USB-C "
+            + "directo, los teléfonos negocian cuál manda y pueden quedar al revés.\n"
+            + "4. Elige un modo. La primera vez, acepta aquí el permiso USB y, en el principal, marca «Permitir "
+            + "siempre» y toca «Permitir».\n\n"
             + "Durante el uso, el botón Atrás de este teléfono es el Atrás del principal en pantalla extendida; en "
             + "modo emulador abre el menú, igual que el botón ···.";
 
@@ -79,34 +79,40 @@ final class HomeScreen {
             + "melonDS con doble pantalla (DS): elige «Internal: Top, External: Bottom», usa el diseño DS y asigna "
             + "cada botón en su configuración de entrada.";
 
-    private static final String HELP_SECURITY = "Mientras está conectado, este teléfono controla el principal con "
-            + "permisos de depuración: puede abrir apps y leer los archivos a los que llega ADB, y el mando virtual "
-            + "actúa sobre la app que tenga el foco.\n\n"
-            + "«Permitir siempre» deja autorizada la llave de este teléfono. Al terminar, apaga la depuración USB "
-            + "(en Samsung, vuelve a encender Auto Blocker). En las opciones de desarrollador, «Revocar "
-            + "autorizaciones de depuración USB» borra la llave.\n\n"
+    private static final String HELP_MAIN = "Aquí no hace falta la app. Activa la depuración USB en este teléfono "
+            + "y conecta el otro, el que tiene la app, con el adaptador OTG.";
+
+    private static final String SECURITY = "Mientras está conectado, este teléfono controla el principal con "
+            + "permisos de depuración. Al terminar, apaga la depuración USB del principal.";
+
+    private static final String HELP_SECURITY = "El mando virtual actúa sobre la app que tenga el foco, no solo "
+            + "sobre el emulador.\n\n"
+            + "«Permitir siempre» deja autorizada la llave de este teléfono: quien lo tenga y un cable controla el "
+            + "principal mientras la depuración USB esté activa. En las opciones de desarrollador, «Revocar "
+            + "autorizaciones de depuración USB» borra la llave. En Samsung, vuelve a encender el Bloqueador "
+            + "automático.\n\n"
             + "Internet solo se usa una vez, para descargar el servidor de scrcpy, que se verifica con su huella "
             + "SHA-256.";
 
-    private static final String HELP_MAIN = "Aquí no hace falta la app. Activa la depuración USB en este teléfono "
-            + "y conecta el otro, el que tiene la app, con el adaptador OTG.";
+    private static final int REGULAR = 0;
+    private static final int MEDIUM = 1;
+    private static final int SEMIBOLD = 2;
 
     private final Activity activity;
     private final Palette p;
     private final SharedPreferences prefs;
     private final Actions actions;
     private final float density;
-    private final Typeface medium = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+    private final Typeface[] faces;
     private final ScrollView root;
 
-    private LinearLayout statusBox;
-    private View statusDot;
+    private View statusBar;
     private ProgressBar statusSpinner;
     private TextView statusTitle;
     private TextView statusDetail;
-    private View serverCard;
+    private View serverSection;
     private TextView downloadButton;
-    private final List<View> modeCards = new ArrayList<View>();
+    private final List<View> modeRows = new ArrayList<View>();
     private final List<View> padDependent = new ArrayList<View>();
     private boolean serverReady = true;
 
@@ -116,89 +122,89 @@ final class HomeScreen {
         this.prefs = prefs;
         this.actions = actions;
         this.density = activity.getResources().getDisplayMetrics().density;
+        this.faces = new Typeface[] {
+                Fonts.regular(activity), Fonts.medium(activity), Fonts.semibold(activity)};
 
         root = new ScrollView(activity);
         root.setBackgroundColor(p.bg);
         root.setFillViewport(true);
-        LinearLayout column = new LinearLayout(activity);
-        column.setOrientation(LinearLayout.VERTICAL);
-        column.setPadding(dp(20), dp(28), dp(20), dp(28));
-        root.addView(column);
+        LinearLayout page = new LinearLayout(activity);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(24), dp(28), dp(24), dp(32));
+        root.addView(page);
 
-        column.addView(header());
-        TextView subtitle = text("Usa este teléfono como segunda pantalla de otro Android, por cable USB.", 14,
-                p.text2, false);
-        subtitle.setPadding(0, dp(6), 0, 0);
-        column.addView(subtitle);
+        page.addView(header());
+        View rule = new View(activity);
+        rule.setBackgroundColor(p.text);
+        page.addView(rule, margins(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)),
+                0, 18, 0, 18));
+        page.addView(paragraph("Usa este teléfono como segunda pantalla de otro Android, por cable USB.", p.text));
 
-        column.addView(statusCard(), margins(matchWrap(), 0, 20, 0, 0));
-        serverCard = serverCard();
-        serverCard.setVisibility(View.GONE);
-        column.addView(serverCard, margins(matchWrap(), 0, 12, 0, 0));
+        page.addView(status(), margins(matchWrap(), 0, 20, 0, 0));
+        serverSection = serverSection();
+        serverSection.setVisibility(View.GONE);
+        page.addView(serverSection, matchWrap());
 
-        column.addView(sectionLabel("Modo"));
-        column.addView(modeCard(Glyph.EMULATOR, "Modo emulador",
-                "La pantalla de abajo de Azahar o melonDS, con controles.", true), margins(matchWrap(), 0, 0, 0, 12));
-        column.addView(modeCard(Glyph.EXTENDED, "Pantalla extendida",
-                "Abre aquí apps del teléfono principal.", false), matchWrap());
+        page.addView(paragraph("Elige un modo.", p.text), margins(matchWrap(), 0, 28, 0, 4));
+        page.addView(modeRow(Drawings.EMULATOR, "Modo emulador",
+                "La pantalla de abajo de Azahar o melonDS, con controles.", true));
+        page.addView(divider(), margins(lineParams(), 70, 0, 0, 0));
+        page.addView(modeRow(Drawings.EXTENDED, "Pantalla extendida",
+                "Abre aquí apps del teléfono principal.", false));
+        page.addView(divider(), lineParams());
 
-        column.addView(sectionLabel("Controles"));
-        LinearLayout controls = card();
-        final View styleRow = segmentedRow("Diseño");
-        final View vibrateRow = switchRow("Vibrar al pulsar", null, MainActivity.PREF_VIBRATE, true, null);
-        padDependent.add(styleRow);
+        page.addView(heading("Controles"));
+        final View layoutRow = layoutRow();
+        final View vibrateRow = checkRow("Vibrar al pulsar", null, MainActivity.PREF_VIBRATE, true, null);
+        padDependent.add(layoutRow);
         padDependent.add(vibrateRow);
-        controls.addView(switchRow("Controles en pantalla", "Mando virtual alrededor de la pantalla de abajo",
-                MainActivity.PREF_PAD, true, new FlatSwitch.Listener() {
+        page.addView(checkRow("Controles en pantalla", "Un mando alrededor de la pantalla de abajo, en el modo "
+                + "emulador.", MainActivity.PREF_PAD, true, new FlatCheckbox.Listener() {
                     @Override
                     public void onChanged(boolean checked) {
                         updatePadDependent(checked);
                     }
                 }));
-        controls.addView(divider());
-        controls.addView(styleRow);
-        controls.addView(divider());
-        controls.addView(vibrateRow);
-        column.addView(controls, matchWrap());
+        page.addView(divider(), lineParams());
+        page.addView(layoutRow);
+        page.addView(divider(), lineParams());
+        page.addView(vibrateRow);
+        page.addView(divider(), lineParams());
         updatePadDependent(prefs.getBoolean(MainActivity.PREF_PAD, true));
 
-        column.addView(sectionLabel("Avanzado"));
-        LinearLayout advanced = card();
-        advanced.addView(switchRow("Estadísticas de video", "Cuadros por segundo y latencia del decodificador",
+        page.addView(heading("Avanzado"));
+        page.addView(checkRow("Estadísticas de video", "Cuadros por segundo, latencia del decodificador y bitrate.",
                 MainActivity.PREF_STATS, false, null));
-        column.addView(advanced, matchWrap());
+        page.addView(divider(), lineParams());
 
-        column.addView(sectionLabel("Ayuda"));
-        LinearLayout help = card();
-        help.addView(accordion("Cómo conectar los teléfonos", HELP_CONNECT, null));
-        help.addView(divider());
-        help.addView(accordion("Configurar Azahar y melonDS", HELP_EMULATORS, null));
-        help.addView(divider());
-        help.addView(accordion("Seguridad", HELP_SECURITY, null));
-        help.addView(divider());
-        TextView developer = softButton("Abrir opciones de desarrollador");
+        page.addView(heading("Antes de empezar"));
+        page.addView(paragraph(BEFORE, p.text), margins(matchWrap(), 0, 0, 0, 6));
+        page.addView(unfolding("Ver cómo conectar los teléfonos", HELP_CONNECT, p.text, null));
+        page.addView(unfolding("Configurar Azahar y melonDS", HELP_EMULATORS, p.text, null));
+        TextView developer = secondaryButton("Abrir opciones de desarrollador");
         developer.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 HomeScreen.this.actions.onOpenDeveloperOptions();
             }
         });
-        help.addView(accordion("¿Este es el teléfono principal?", HELP_MAIN, developer));
-        column.addView(help, matchWrap());
+        page.addView(unfolding("¿Este es el teléfono principal?", HELP_MAIN, p.text, developer));
 
-        TextView foot = text("Pantalla Dual " + version + " · Licencia Apache 2.0", 12, p.text3, false);
-        foot.setGravity(Gravity.CENTER);
-        column.addView(foot, margins(matchWrap(), 0, 24, 0, 0));
-        TextView link = text(REPOSITORY, 12, p.accent, false);
-        link.setGravity(Gravity.CENTER);
-        link.setPadding(0, dp(4), 0, dp(4));
-        link.setOnClickListener(new View.OnClickListener() {
+        page.addView(divider(), margins(lineParams(), 0, 28, 0, 16));
+        page.addView(paragraph(SECURITY, p.text2));
+        page.addView(unfolding("Leer sobre seguridad", HELP_SECURITY, p.text2, null));
+
+        TextView code = link("Ver el código en GitHub");
+        code.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 HomeScreen.this.actions.onOpenRepository();
             }
         });
-        column.addView(link, matchWrap());
+        page.addView(code, margins(wrapWrap(), 0, 12, 0, 0));
+        TextView colophon = text("Pantalla Dual, versión " + version + ". Licencia Apache 2.0.", 15, p.text2,
+                REGULAR);
+        page.addView(colophon, margins(matchWrap(), 0, 8, 0, 0));
     }
 
     View root() {
@@ -208,43 +214,33 @@ final class HomeScreen {
     // ------------------------------------------------------------------ state
 
     void setStatus(int kind, String title, String detail) {
-        int bg;
-        int dot;
+        int bar;
         switch (kind) {
             case OK:
-                bg = p.okSoft;
-                dot = p.ok;
+                bar = p.ok;
                 break;
             case WORKING:
-                bg = p.accentSoft;
-                dot = p.accent;
+                bar = p.accent;
                 break;
             case ERROR:
-                bg = p.errorSoft;
-                dot = p.error;
+                bar = p.error;
                 break;
             default:
-                bg = p.surface;
-                dot = p.text3;
+                bar = p.text2;
                 break;
         }
-        GradientDrawable box = rounded(bg, dp(14));
-        if (kind == NEUTRAL) {
-            box.setStroke(dp(1), p.line);
-        }
-        statusBox.setBackground(box);
-        statusDot.setBackground(oval(dot));
-        statusDot.setVisibility(kind == WORKING ? View.GONE : View.VISIBLE);
+        statusBar.setBackgroundColor(bar);
         statusSpinner.setVisibility(kind == WORKING ? View.VISIBLE : View.GONE);
         statusTitle.setText(title);
+        statusTitle.setTextColor(kind == ERROR ? p.error : p.text);
         statusDetail.setText(detail == null ? "" : detail);
         statusDetail.setVisibility(TextUtils.isEmpty(detail) ? View.GONE : View.VISIBLE);
     }
 
     void setServerReady(boolean ready) {
         serverReady = ready;
-        serverCard.setVisibility(ready ? View.GONE : View.VISIBLE);
-        for (View v : modeCards) {
+        serverSection.setVisibility(ready ? View.GONE : View.VISIBLE);
+        for (View v : modeRows) {
             v.setAlpha(ready ? 1f : 0.45f);
         }
     }
@@ -256,13 +252,12 @@ final class HomeScreen {
     void setDownloading(boolean busy) {
         downloadButton.setEnabled(!busy);
         downloadButton.setAlpha(busy ? 0.5f : 1f);
-        downloadButton.setText(busy ? "Descargando..." : "Descargar");
+        downloadButton.setText(busy ? "Descargando..." : "Descargar el servidor");
     }
 
     private void updatePadDependent(boolean padOn) {
         for (View v : padDependent) {
             v.setAlpha(padOn ? 1f : 0.4f);
-            v.setEnabled(padOn);
             setEnabledDeep(v, padOn);
         }
     }
@@ -283,149 +278,134 @@ final class HomeScreen {
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView icon = new ImageView(activity);
-        icon.setImageResource(R.drawable.icon);
-        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        row.addView(icon, new LinearLayout.LayoutParams(dp(40), dp(40)));
-        TextView title = text("Pantalla Dual", 26, p.text, true);
-        title.setLetterSpacing(-0.01f);
-        row.addView(title, margins(wrapWrap(), 12, 0, 0, 0));
+        ImageView mark = new ImageView(activity);
+        mark.setImageDrawable(Drawings.mark(p, dp(66)));
+        mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        row.addView(mark, new LinearLayout.LayoutParams(dp(66), dp(47)));
+        TextView title = text("Pantalla Dual", 30, p.text, SEMIBOLD);
+        title.setLineSpacing(0f, 1f);
+        row.addView(title, margins(wrapWrap(), 18, 0, 0, 0));
         return row;
     }
 
-    private View statusCard() {
-        statusBox = new LinearLayout(activity);
-        statusBox.setOrientation(LinearLayout.HORIZONTAL);
-        statusBox.setGravity(Gravity.CENTER_VERTICAL);
-        statusBox.setPadding(dp(14), dp(12), dp(14), dp(12));
-        statusBox.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        statusBox.setMinimumHeight(dp(56));
+    /** A colored bar and two lines of text: what the cable shows right now. */
+    private View status() {
+        LinearLayout box = new LinearLayout(activity);
+        box.setOrientation(LinearLayout.HORIZONTAL);
+        box.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        statusBar = new View(activity);
+        box.addView(statusBar, new LinearLayout.LayoutParams(dp(3), ViewGroup.LayoutParams.MATCH_PARENT));
 
-        statusDot = new View(activity);
-        statusBox.addView(statusDot, new LinearLayout.LayoutParams(dp(8), dp(8)));
+        LinearLayout texts = new LinearLayout(activity);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.setPadding(dp(14), dp(2), 0, dp(2));
+        LinearLayout titleRow = new LinearLayout(activity);
+        titleRow.setOrientation(LinearLayout.HORIZONTAL);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
         statusSpinner = new ProgressBar(activity, null, android.R.attr.progressBarStyleSmall);
         statusSpinner.setIndeterminateTintList(ColorStateList.valueOf(p.accent));
-        statusBox.addView(statusSpinner, new LinearLayout.LayoutParams(dp(16), dp(16)));
-
-        LinearLayout texts = new LinearLayout(activity);
-        texts.setOrientation(LinearLayout.VERTICAL);
-        statusTitle = text("", 14, p.text, true);
-        statusDetail = text("", 13, p.text2, false);
-        texts.addView(statusTitle);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(dp(16), dp(16));
+        sp.rightMargin = dp(8);
+        titleRow.addView(statusSpinner, sp);
+        statusTitle = text("", 17, p.text, SEMIBOLD);
+        titleRow.addView(statusTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        texts.addView(titleRow);
+        statusDetail = text("", 16, p.text2, REGULAR);
+        statusDetail.setPadding(0, dp(2), 0, 0);
         texts.addView(statusDetail);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        lp.leftMargin = dp(12);
-        statusBox.addView(texts, lp);
-        setStatus(NEUTRAL, "Conecta el teléfono principal", "Cable USB con adaptador OTG en este teléfono.");
-        return statusBox;
+        box.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        setStatus(NEUTRAL, "Conecta el teléfono principal",
+                "Con el adaptador OTG en este teléfono y un cable que transmita datos.");
+        return box;
     }
 
-    private View serverCard() {
-        LinearLayout card = card();
-        card.setPadding(dp(16), dp(16), dp(16), dp(12));
-        LinearLayout top = new LinearLayout(activity);
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.addView(iconTile(Glyph.DOWNLOAD), new LinearLayout.LayoutParams(dp(48), dp(48)));
-        LinearLayout texts = new LinearLayout(activity);
-        texts.setOrientation(LinearLayout.VERTICAL);
-        texts.addView(text("Falta un componente", 17, p.text, true));
-        TextView body = text("El servidor de scrcpy " + ServerFile.VERSION + " se descarga una sola vez y se "
-                + "verifica con su huella SHA-256 antes de usarlo.", 13, p.text2, false);
-        body.setPadding(0, dp(3), 0, 0);
-        texts.addView(body);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        lp.leftMargin = dp(14);
-        top.addView(texts, lp);
-        card.addView(top);
-
-        LinearLayout buttons = new LinearLayout(activity);
-        buttons.setOrientation(LinearLayout.HORIZONTAL);
-        buttons.setGravity(Gravity.CENTER_VERTICAL);
-        downloadButton = primaryButton("Descargar");
+    private View serverSection() {
+        LinearLayout section = new LinearLayout(activity);
+        section.setOrientation(LinearLayout.VERTICAL);
+        section.addView(heading("Falta el servidor de scrcpy"));
+        section.addView(paragraph("Se descarga una sola vez desde GitHub y se verifica con su huella SHA-256 antes "
+                + "de usarlo.", p.text2));
+        downloadButton = primaryButton("Descargar el servidor");
         downloadButton.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 actions.onDownloadServer();
             }
         });
-        buttons.addView(downloadButton, new LinearLayout.LayoutParams(0, dp(48), 1f));
-        TextView pick = textButton("Elegir archivo");
+        section.addView(downloadButton, margins(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(52)), 0, 16, 0, 4));
+        TextView pick = link("Elegir un archivo guardado");
         pick.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 actions.onPickServer();
             }
         });
-        buttons.addView(pick, margins(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)),
-                8, 0, 0, 0));
-        card.addView(buttons, margins(matchWrap(), 0, 14, 0, 0));
-        return card;
+        section.addView(pick, wrapWrap());
+        return section;
     }
 
-    private View modeCard(int glyph, String title, String description, final boolean emulator) {
-        LinearLayout card = new LinearLayout(activity);
-        card.setOrientation(LinearLayout.HORIZONTAL);
-        card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(dp(16), dp(16), dp(12), dp(16));
-        GradientDrawable content = rounded(p.surface, dp(20));
-        content.setStroke(dp(1), p.line);
-        card.setBackground(new RippleDrawable(ColorStateList.valueOf(p.ripple), content, rounded(Color.WHITE, dp(20))));
-        card.setClickable(true);
-        card.setOnClickListener(new View.OnClickListener() {
+    private View modeRow(int drawing, String title, String detail, final boolean emulator) {
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(76));
+        row.setPadding(dp(2), dp(14), dp(2), dp(14));
+        row.setBackground(ripple());
+        row.setClickable(true);
+        row.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 actions.onStartMode(emulator);
             }
         });
-        card.addView(iconTile(glyph), new LinearLayout.LayoutParams(dp(48), dp(48)));
+
+        ImageView picture = new ImageView(activity);
+        picture.setImageDrawable(Drawings.mode(drawing, p, drawing == Drawings.EMULATOR ? dp(52) : dp(29)));
+        picture.setScaleType(ImageView.ScaleType.CENTER);
+        picture.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        row.addView(picture, new LinearLayout.LayoutParams(dp(52), ViewGroup.LayoutParams.WRAP_CONTENT));
 
         LinearLayout texts = new LinearLayout(activity);
         texts.setOrientation(LinearLayout.VERTICAL);
-        texts.addView(text(title, 17, p.text, true));
-        TextView desc = text(description, 13, p.text2, false);
-        desc.setPadding(0, dp(3), 0, 0);
-        texts.addView(desc);
+        texts.addView(text(title, 19, p.text, SEMIBOLD));
+        TextView d = text(detail, 16, p.text2, REGULAR);
+        d.setPadding(0, dp(2), 0, 0);
+        texts.addView(d);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        lp.leftMargin = dp(14);
-        lp.rightMargin = dp(8);
-        card.addView(texts, lp);
-
-        ImageView chevron = new ImageView(activity);
-        chevron.setImageDrawable(new Glyph(Glyph.CHEVRON_RIGHT, p.text3, dp(20)));
-        card.addView(chevron, new LinearLayout.LayoutParams(dp(20), dp(20)));
-        card.setContentDescription(title + ". " + description);
-        modeCards.add(card);
-        return card;
-    }
-
-    private View iconTile(int glyph) {
-        ImageView tile = new ImageView(activity);
-        tile.setBackground(rounded(p.accentSoft, dp(14)));
-        tile.setScaleType(ImageView.ScaleType.CENTER);
-        tile.setImageDrawable(new Glyph(glyph, p.accent, dp(26)));
-        tile.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        return tile;
-    }
-
-    private View switchRow(String title, String subtitle, final String key, boolean byDefault,
-                           final FlatSwitch.Listener extra) {
-        LinearLayout row = row();
-        LinearLayout texts = new LinearLayout(activity);
-        texts.setOrientation(LinearLayout.VERTICAL);
-        texts.addView(text(title, 15, p.text, false));
-        if (subtitle != null) {
-            TextView sub = text(subtitle, 12, p.text3, false);
-            sub.setPadding(0, dp(2), 0, 0);
-            texts.addView(sub);
-        }
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        lp.rightMargin = dp(12);
+        lp.leftMargin = dp(16);
+        lp.rightMargin = dp(10);
         row.addView(texts, lp);
 
-        final FlatSwitch sw = new FlatSwitch(activity, p);
-        sw.setChecked(prefs.getBoolean(key, byDefault), false);
-        sw.setListener(new FlatSwitch.Listener() {
+        ImageView chevron = new ImageView(activity);
+        chevron.setImageDrawable(Drawings.chevron(p.accent, 2.2f * density, dp(11), dp(18)));
+        chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(dp(12), dp(20));
+        cp.rightMargin = dp(6);
+        row.addView(chevron, cp);
+        row.setContentDescription(title + ". " + detail);
+        modeRows.add(row);
+        return row;
+    }
+
+    private View checkRow(String title, String detail, final String key, boolean byDefault,
+                          final FlatCheckbox.Listener extra) {
+        LinearLayout row = settingRow();
+        LinearLayout texts = new LinearLayout(activity);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.addView(text(title, 17, p.text, REGULAR));
+        if (detail != null) {
+            TextView d = text(detail, 15, p.text2, REGULAR);
+            d.setPadding(0, dp(2), 0, 0);
+            texts.addView(d);
+        }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp.rightMargin = dp(16);
+        row.addView(texts, lp);
+
+        final FlatCheckbox box = new FlatCheckbox(activity, p);
+        box.setChecked(prefs.getBoolean(key, byDefault), false);
+        box.setListener(new FlatCheckbox.Listener() {
             @Override
             public void onChanged(boolean checked) {
                 prefs.edit().putBoolean(key, checked).apply();
@@ -434,11 +414,14 @@ final class HomeScreen {
                 }
             }
         });
-        row.addView(sw);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bp.rightMargin = dp(4);
+        row.addView(box, bp);
         row.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                sw.toggle();
+                box.toggle();
                 v.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_CLICKED);
             }
         });
@@ -446,103 +429,89 @@ final class HomeScreen {
             @Override
             public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
                 super.onInitializeAccessibilityNodeInfo(host, info);
-                FlatSwitch.describe(info, sw.isChecked());
+                FlatCheckbox.describe(info, box.isChecked());
             }
 
             @Override
             public void onInitializeAccessibilityEvent(View host, AccessibilityEvent event) {
                 super.onInitializeAccessibilityEvent(host, event);
-                FlatSwitch.describe(event, sw.isChecked());
+                FlatCheckbox.describe(event, box.isChecked());
             }
         });
         return row;
     }
 
-    /** "Diseño" with a two-option segmented control: 3DS / DS. */
-    private View segmentedRow(String title) {
-        LinearLayout row = row();
+    /** "Diseño" with its two options as words; the chosen one is underlined. */
+    private View layoutRow() {
+        LinearLayout row = settingRow();
         row.setClickable(false);
         row.setBackground(null);
-        row.addView(text(title, 15, p.text, false),
+        row.setPadding(dp(2), dp(4), 0, dp(4));
+        row.addView(text("Diseño", 17, p.text, REGULAR),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        final LinearLayout group = new LinearLayout(activity);
-        group.setOrientation(LinearLayout.HORIZONTAL);
-        group.setPadding(dp(2), dp(2), dp(2), dp(2));
-        GradientDrawable groupBg = rounded(p.bg, dp(10));
-        groupBg.setStroke(dp(1), p.line);
-        group.setBackground(groupBg);
         String[] labels = {"3DS", "DS"};
         final int[] styles = {PadLayout.STYLE_3DS, PadLayout.STYLE_DS};
         final TextView[] options = new TextView[labels.length];
-        int current = prefs.getInt(MainActivity.PREF_STYLE, PadLayout.STYLE_3DS);
         for (int i = 0; i < labels.length; i++) {
             final int index = i;
-            TextView option = text(labels[i], 13, p.text2, false);
+            TextView option = text(labels[i], 17, p.text2, REGULAR);
             option.setGravity(Gravity.CENTER);
-            option.setPadding(dp(16), dp(6), dp(16), dp(6));
+            option.setMinWidth(dp(56));
+            option.setMinHeight(dp(48));
+            option.setPadding(dp(14), 0, dp(14), 0);
             option.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     prefs.edit().putInt(MainActivity.PREF_STYLE, styles[index]).apply();
-                    selectSegment(options, index);
+                    select(options, index);
                 }
             });
             options[i] = option;
-            group.addView(option);
+            row.addView(option);
         }
-        selectSegment(options, current == PadLayout.STYLE_DS ? 1 : 0);
-        row.addView(group);
+        int current = prefs.getInt(MainActivity.PREF_STYLE, PadLayout.STYLE_3DS);
+        select(options, current == PadLayout.STYLE_DS ? 1 : 0);
         return row;
     }
 
-    private void selectSegment(TextView[] options, int selected) {
+    private void select(TextView[] options, int selected) {
         for (int i = 0; i < options.length; i++) {
             TextView o = options[i];
             boolean on = i == selected;
-            if (on) {
-                GradientDrawable bg = rounded(p.surface, dp(8));
-                bg.setStroke(dp(1), p.line);
-                o.setBackground(bg);
-            } else {
-                o.setBackground(null);
-            }
+            Drawable mark = on ? Drawings.underline(p.accent, dp(3), dp(10)) : null;
+            o.setBackground(new RippleDrawable(ColorStateList.valueOf(p.ripple), mark, new ColorDrawable(Color.WHITE)));
             o.setTextColor(on ? p.text : p.text2);
-            o.setTypeface(on ? medium : Typeface.DEFAULT);
+            o.setTypeface(on ? faces[SEMIBOLD] : faces[REGULAR]);
             o.setSelected(on);
-            o.setContentDescription(o.getText() + (on ? ", seleccionado" : ""));
+            o.setContentDescription("Diseño " + o.getText() + (on ? ", elegido" : ""));
         }
     }
 
-    private View accordion(String title, String body, View extra) {
+    /** A link that opens the text under it, marked with + and − like the rest of the help. */
+    private View unfolding(final String label, String body, int bodyColor, View extra) {
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout head = row();
-        head.addView(text(title, 15, p.text, false),
-                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        final ImageView chevron = new ImageView(activity);
-        chevron.setImageDrawable(new Glyph(Glyph.CHEVRON_DOWN, p.text3, dp(20)));
-        chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        head.addView(chevron, new LinearLayout.LayoutParams(dp(20), dp(20)));
-        box.addView(head);
+        final TextView head = link(label + " +");
+        box.addView(head, wrapWrap());
 
         final LinearLayout content = new LinearLayout(activity);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(16), 0, dp(16), dp(16));
-        TextView text = text(body, 14, p.text2, false);
-        text.setLineSpacing(dp(3), 1f);
+        content.setPadding(0, dp(2), 0, dp(12));
+        TextView text = paragraph(body, bodyColor);
         content.addView(text);
         if (extra != null) {
             content.addView(extra, margins(wrapWrap(), 0, 14, 0, 0));
         }
         content.setVisibility(View.GONE);
         box.addView(content);
+        head.setContentDescription(label + ", contraído");
         head.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 boolean open = content.getVisibility() != View.VISIBLE;
                 content.setVisibility(open ? View.VISIBLE : View.GONE);
-                chevron.animate().rotation(open ? 180f : 0f).setDuration(160).start();
+                head.setText(label + (open ? " −" : " +"));
+                head.setContentDescription(label + (open ? ", desplegado" : ", contraído"));
             }
         });
         return box;
@@ -550,94 +519,90 @@ final class HomeScreen {
 
     // ------------------------------------------------------------------ building blocks
 
-    private LinearLayout card() {
-        LinearLayout card = new LinearLayout(activity);
-        card.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable bg = rounded(p.surface, dp(20));
-        bg.setStroke(dp(1), p.line);
-        card.setBackground(bg);
-        card.setClipToOutline(true); // keeps the rows' ripples inside the rounded corners
-        return card;
-    }
-
-    private LinearLayout row() {
+    private LinearLayout settingRow() {
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(56));
-        row.setPadding(dp(16), dp(12), dp(16), dp(12));
-        row.setBackground(new RippleDrawable(ColorStateList.valueOf(p.ripple), null, new ColorDrawable(Color.WHITE)));
+        row.setMinimumHeight(dp(60));
+        row.setPadding(dp(2), dp(12), dp(2), dp(12));
+        row.setBackground(ripple());
         row.setClickable(true);
         return row;
+    }
+
+    private TextView heading(String label) {
+        TextView t = text(label, 19, p.text, SEMIBOLD);
+        t.setPadding(0, dp(32), 0, dp(6));
+        return t;
+    }
+
+    private TextView paragraph(String value, int color) {
+        TextView t = text(value, 17, color, REGULAR);
+        t.setLineSpacing(0f, 1.22f);
+        return t;
+    }
+
+    private TextView link(String label) {
+        TextView t = text(label, 17, p.accent, MEDIUM);
+        t.setMinHeight(dp(44));
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setBackground(ripple());
+        return t;
+    }
+
+    private TextView primaryButton(String label) {
+        TextView b = text(label, 17, p.onAccent, MEDIUM);
+        b.setGravity(Gravity.CENTER);
+        b.setPadding(dp(20), 0, dp(20), 0);
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(p.accent);
+        shape.setCornerRadius(dp(14));
+        GradientDrawable mask = new GradientDrawable();
+        mask.setColor(Color.WHITE);
+        mask.setCornerRadius(dp(14));
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(p.ripple), shape, mask));
+        return b;
+    }
+
+    private TextView secondaryButton(String label) {
+        TextView b = text(label, 16, p.accent, MEDIUM);
+        b.setGravity(Gravity.CENTER);
+        b.setMinHeight(dp(48));
+        b.setPadding(dp(20), 0, dp(20), 0);
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(Color.TRANSPARENT);
+        shape.setStroke(Math.round(1.5f * density), p.accent);
+        shape.setCornerRadius(dp(14));
+        GradientDrawable mask = new GradientDrawable();
+        mask.setColor(Color.WHITE);
+        mask.setCornerRadius(dp(14));
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(p.ripple), shape, mask));
+        return b;
+    }
+
+    private Drawable ripple() {
+        return new RippleDrawable(ColorStateList.valueOf(p.ripple), null, new ColorDrawable(Color.WHITE));
     }
 
     private View divider() {
         View v = new View(activity);
         v.setBackgroundColor(p.line);
-        v.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1))));
         return v;
     }
 
-    private TextView sectionLabel(String label) {
-        TextView t = text(label.toUpperCase(Locale.ROOT), 12, p.text3, true);
-        t.setLetterSpacing(0.05f);
-        t.setPadding(dp(4), dp(28), dp(4), dp(10));
-        return t;
+    private LinearLayout.LayoutParams lineParams() {
+        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
     }
 
-    private TextView primaryButton(String label) {
-        TextView b = text(label, 15, p.onInk, true);
-        b.setGravity(Gravity.CENTER);
-        b.setPadding(dp(20), 0, dp(20), 0);
-        b.setBackground(pressable(p.ink, dp(12)));
-        return b;
-    }
-
-    private TextView textButton(String label) {
-        TextView b = text(label, 15, p.accent, true);
-        b.setGravity(Gravity.CENTER);
-        b.setPadding(dp(16), 0, dp(16), 0);
-        b.setBackground(new RippleDrawable(ColorStateList.valueOf(p.ripple), null, rounded(Color.WHITE, dp(12))));
-        return b;
-    }
-
-    private TextView softButton(String label) {
-        TextView b = text(label, 14, p.accent, true);
-        b.setGravity(Gravity.CENTER);
-        b.setMinHeight(dp(44));
-        b.setPadding(dp(16), 0, dp(16), 0);
-        b.setBackground(pressable(p.accentSoft, dp(12)));
-        return b;
-    }
-
-    private Drawable pressable(int color, int radius) {
-        return new RippleDrawable(ColorStateList.valueOf(p.ripple), rounded(color, radius), rounded(Color.WHITE, radius));
-    }
-
-    private TextView text(String value, int sp, int color, boolean mediumWeight) {
+    private TextView text(String value, int sp, int color, int weight) {
         TextView t = new TextView(activity);
         t.setText(value);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         t.setTextColor(color);
-        if (mediumWeight) {
-            t.setTypeface(medium);
-        }
+        t.setTypeface(faces[weight]);
+        t.setIncludeFontPadding(false);
         t.setLineSpacing(0f, 1.1f);
         return t;
-    }
-
-    private static GradientDrawable rounded(int color, int radius) {
-        GradientDrawable d = new GradientDrawable();
-        d.setColor(color);
-        d.setCornerRadius(radius);
-        return d;
-    }
-
-    private static GradientDrawable oval(int color) {
-        GradientDrawable d = new GradientDrawable();
-        d.setShape(GradientDrawable.OVAL);
-        d.setColor(color);
-        return d;
     }
 
     private static LinearLayout.LayoutParams matchWrap() {

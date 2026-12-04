@@ -17,9 +17,9 @@ import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Color;
-import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
-import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbManager;
@@ -78,10 +78,12 @@ public final class MainActivity extends Activity {
     private static final int REQUEST_PICK_SERVER = 1;
 
     /** Dark surfaces over the video during a session. */
-    private static final int SESSION_SURFACE = Color.rgb(23, 27, 34);
-    private static final int SESSION_LINE = Color.rgb(36, 42, 53);
-    private static final int SESSION_ACCENT = Color.rgb(45, 212, 191);
-    private static final int SESSION_ERROR = Color.rgb(248, 113, 113);
+    // The session is always dark: the same surfaces as the dark theme of the first page.
+    private static final int SESSION_SURFACE = Color.argb(245, 20, 22, 25);
+    private static final int SESSION_LINE = Color.rgb(41, 45, 50);
+    private static final int SESSION_ACCENT = Color.rgb(138, 181, 255);
+    private static final int SESSION_ERROR = Color.rgb(255, 107, 92);
+    private static final int SESSION_TEXT2 = Color.rgb(184, 191, 204);
 
     static final String PREFS = "ajustes";
     static final String PREF_PAD = "controles";
@@ -333,10 +335,10 @@ public final class MainActivity extends Activity {
                     model.isEmpty() ? "Elige un modo para empezar." : model);
         } else if (attached) {
             home.setStatus(HomeScreen.ERROR, "Conectado, pero sin depuración USB",
-                    "Actívala en las opciones de desarrollador del principal (en Samsung, apaga Auto Blocker).");
+                    "Actívala en las opciones de desarrollador del principal (en Samsung, apaga el Bloqueador automático).");
         } else {
             home.setStatus(HomeScreen.NEUTRAL, "Conecta el teléfono principal",
-                    "Cable USB con adaptador OTG en este teléfono.");
+                    "Con el adaptador OTG en este teléfono y un cable que transmita datos.");
         }
     }
 
@@ -469,7 +471,7 @@ public final class MainActivity extends Activity {
         if (device == null) {
             if (somethingAttached) {
                 setStatus(HomeScreen.ERROR, "Conectado, pero sin depuración USB",
-                        "Actívala en las opciones de desarrollador del principal (en Samsung, apaga Auto Blocker).");
+                        "Actívala en las opciones de desarrollador del principal (en Samsung, apaga el Bloqueador automático).");
             } else {
                 setStatus(HomeScreen.ERROR, "No encuentro el teléfono principal",
                         "Revisa el adaptador OTG en este teléfono y que el cable transmita datos.");
@@ -894,17 +896,15 @@ public final class MainActivity extends Activity {
         overlayCard = new LinearLayout(this);
         overlayCard.setOrientation(LinearLayout.HORIZONTAL);
         overlayCard.setGravity(Gravity.CENTER_VERTICAL);
-        overlayCard.setPadding(dp(18), dp(14), dp(20), dp(14));
-        GradientDrawable cardBg = rounded(SESSION_SURFACE, dp(18));
-        cardBg.setStroke(Math.max(1, dp(1)), SESSION_LINE);
-        overlayCard.setBackground(cardBg);
+        overlayCard.setPadding(dp(8), dp(8), dp(8), dp(8));
         overlaySpinner = new ProgressBar(this, null, android.R.attr.progressBarStyleSmall);
         overlaySpinner.setIndeterminateTintList(ColorStateList.valueOf(SESSION_ACCENT));
         LinearLayout.LayoutParams spl = new LinearLayout.LayoutParams(dp(18), dp(18));
         spl.rightMargin = dp(12);
         overlayCard.addView(overlaySpinner, spl);
-        overlayText = text("", 15, Color.WHITE, false);
-        overlayText.setLineSpacing(dp(2), 1f);
+        overlayText = text("", 17, Color.WHITE, false);
+        overlayText.setLineSpacing(0f, 1.2f);
+        shadow(overlayText);
         overlayCard.addView(overlayText, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         FrameLayout.LayoutParams olp = new FrameLayout.LayoutParams(
@@ -915,10 +915,10 @@ public final class MainActivity extends Activity {
 
         statsText = null;
         if (prefs.getBoolean(PREF_STATS, false)) {
-            statsText = text("", 11, Color.WHITE, false);
-            statsText.setTypeface(Typeface.MONOSPACE);
+            statsText = text("", 13, Color.WHITE, false);
+            statsText.setFontFeatureSettings("tnum"); // figures of one width, so the numbers do not jump
             statsText.setPadding(dp(8), dp(4), dp(8), dp(4));
-            statsText.setBackground(rounded(Color.argb(170, 14, 17, 22), dp(10)));
+            shadow(statsText);
             FrameLayout.LayoutParams slp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                     Gravity.TOP | Gravity.CENTER_HORIZONTAL);
@@ -929,30 +929,37 @@ public final class MainActivity extends Activity {
         }
 
         if (!padMode) { // with controls, ··· sits between SELECT and START
-            TextView menu = text("···", 20, Color.WHITE, true);
+            TextView menu = text("···", 26, Color.WHITE, true);
             menu.setGravity(Gravity.CENTER);
-            GradientDrawable menuBg = rounded(Color.argb(200, 23, 27, 34), dp(18));
-            menuBg.setStroke(Math.max(1, dp(1)), SESSION_LINE);
-            menu.setBackground(menuBg);
+            menu.setContentDescription("Menú");
+            shadow(menu);
             menu.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     toggleToolbar();
                 }
             });
-            FrameLayout.LayoutParams mlp = new FrameLayout.LayoutParams(dp(44), dp(36), Gravity.TOP | Gravity.END);
-            mlp.topMargin = dp(6);
-            mlp.rightMargin = dp(6);
+            FrameLayout.LayoutParams mlp = new FrameLayout.LayoutParams(dp(52), dp(44), Gravity.TOP | Gravity.END);
+            mlp.topMargin = dp(2);
+            mlp.rightMargin = dp(2);
             displayRoot.addView(menu, mlp);
         }
 
         toolbar = new LinearLayout(this);
         toolbar.setOrientation(LinearLayout.HORIZONTAL);
-        toolbar.setPadding(dp(6), dp(6), dp(6), dp(6));
-        GradientDrawable barBg = rounded(SESSION_SURFACE, dp(18));
-        barBg.setStroke(Math.max(1, dp(1)), SESSION_LINE);
+        toolbar.setGravity(Gravity.CENTER_VERTICAL);
+        toolbar.setPadding(dp(8), 0, dp(8), 0);
+        LayerDrawable barBg = new LayerDrawable(new Drawable[] {
+                new ColorDrawable(SESSION_SURFACE), new ColorDrawable(SESSION_LINE)});
+        barBg.setLayerGravity(1, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL);
+        barBg.setLayerHeight(1, Math.max(1, dp(1)));
         toolbar.setBackground(barBg);
-        if (!emulatorMode) {
+        toolbar.setClickable(true); // touches on the strip do not reach the video under it
+        if (emulatorMode) {
+            TextView label = text("Modo emulador", 16, SESSION_TEXT2, false);
+            label.setPadding(dp(8), 0, dp(8), 0);
+            toolbar.addView(label);
+        } else {
             toolbar.addView(toolbarButton("Atrás", new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -980,6 +987,7 @@ public final class MainActivity extends Activity {
                 }
             }));
         }
+        toolbar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
         toolbar.addView(toolbarButton("Salir", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -988,9 +996,7 @@ public final class MainActivity extends Activity {
         }));
         toolbar.setVisibility(View.GONE);
         FrameLayout.LayoutParams tlp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        tlp.topMargin = dp(48);
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(52), Gravity.TOP);
         displayRoot.addView(toolbar, tlp);
 
         displayRoot.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
@@ -1335,16 +1341,20 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private TextView text(String value, int sp, int color, boolean bold) {
+    private TextView text(String value, int sp, int color, boolean medium) {
         TextView t = new TextView(this);
         t.setText(value);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         t.setTextColor(color);
-        if (bold) {
-            t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        }
+        t.setTypeface(medium ? Fonts.medium(this) : Fonts.regular(this));
+        t.setIncludeFontPadding(false);
         t.setLineSpacing(0f, 1.15f);
         return t;
+    }
+
+    /** Text straight over the video, legible on light and dark frames alike. */
+    private void shadow(TextView t) {
+        t.setShadowLayer(dp(3), 0, dp(1), Color.argb(170, 0, 0, 0));
     }
 
     /** Developer options, or "About phone" where they are still hidden. */
@@ -1363,21 +1373,14 @@ public final class MainActivity extends Activity {
     }
 
     private TextView toolbarButton(String label, View.OnClickListener listener) {
-        TextView b = text(label, 14, label.equals("Salir") ? SESSION_ERROR : Color.WHITE, true);
+        TextView b = text(label, 16, label.equals("Salir") ? SESSION_ERROR : Color.WHITE, true);
         b.setGravity(Gravity.CENTER);
-        b.setPadding(dp(16), 0, dp(16), 0);
+        b.setPadding(dp(14), 0, dp(14), 0);
         b.setBackground(new RippleDrawable(ColorStateList.valueOf(Color.argb(40, 255, 255, 255)), null,
-                rounded(Color.WHITE, dp(12))));
+                new ColorDrawable(Color.WHITE)));
         b.setOnClickListener(listener);
-        b.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)));
+        b.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(52)));
         return b;
-    }
-
-    private GradientDrawable rounded(int color, int radius) {
-        GradientDrawable d = new GradientDrawable();
-        d.setColor(color);
-        d.setCornerRadius(radius);
-        return d;
     }
 
     private int dp(int value) {

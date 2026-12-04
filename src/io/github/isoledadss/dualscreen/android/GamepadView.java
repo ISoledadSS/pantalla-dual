@@ -9,7 +9,6 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
-import android.graphics.Typeface;
 import android.os.Vibrator;
 import android.view.MotionEvent;
 import android.view.View;
@@ -76,11 +75,11 @@ final class GamepadView extends View implements PadTouchTracker.Sink {
         fill.setColor(Color.argb(38, 255, 255, 255));
         stroke.setStyle(Paint.Style.STROKE);
         stroke.setColor(Color.argb(120, 255, 255, 255));
-        pressed.setColor(Color.argb(215, 46, 196, 182));
+        pressed.setColor(Color.argb(215, 138, 181, 255)); // the accent of the dark theme
         knob.setColor(Color.argb(105, 255, 255, 255));
         text.setColor(LABEL);
         text.setTextAlign(Paint.Align.CENTER);
-        text.setTypeface(Typeface.DEFAULT_BOLD);
+        text.setTypeface(Fonts.semibold(context));
         arrow.setColor(Color.argb(170, 255, 255, 255));
         setHapticFeedbackEnabled(false);
     }

@@ -103,7 +103,7 @@ java -cp build/jvm io.github.isoledadss.dualscreen.test.SelfTest
 ## Seguridad
 
 - Mientras está conectada, la secundaria tiene permisos de depuración sobre la principal: puede instalar apps, leer archivos accesibles a ADB y controlarla. El mando virtual actúa sobre la app que tenga el foco, no solo sobre el emulador.
-- «Permitir siempre» deja autorizada la llave de la secundaria: quien tenga ese teléfono y un cable controla la principal mientras la depuración USB esté activa. Apágala al terminar (en Samsung, vuelve a encender Auto Blocker). En Opciones de desarrollador, «Revocar autorizaciones de depuración USB» borra la llave.
+- «Permitir siempre» deja autorizada la llave de la secundaria: quien tenga ese teléfono y un cable controla la principal mientras la depuración USB esté activa. Apágala al terminar (en Samsung, vuelve a encender el Bloqueador automático). En Opciones de desarrollador, «Revocar autorizaciones de depuración USB» borra la llave.
 - El permiso de Internet solo se usa para descargar el servidor de scrcpy, verificado por SHA-256.
 - La secundaria ideal es un teléfono dedicado: si ya no recibe parches de seguridad, mejor que no sea tu teléfono de todos los días.
 
@@ -120,6 +120,7 @@ Cada push y pull request pasa por `build.yml`: pruebas en la JVM, la comparació
 ## Créditos
 
 - [scrcpy](https://github.com/Genymobile/scrcpy) (Apache 2.0): servidor que corre en la principal y protocolo de control. Ver `NOTICE`.
+- [Barlow](https://github.com/jpt/barlow) (SIL Open Font License 1.1): la tipografía de la app, en `assets/fuentes/`, con su licencia en `licencias/Barlow-OFL.txt`.
 - Las claves de baja latencia por fabricante se tomaron de lo que documenta [Moonlight para Android](https://github.com/moonlight-stream/moonlight-android); no se copió su código.
 
 ## Licencia

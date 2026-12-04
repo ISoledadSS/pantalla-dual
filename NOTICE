@@ -14,3 +14,9 @@ modificarlo:
 
 El cliente de esta app (protocolo ADB, protocolo de control, mando UHID y
 decodificación) es una implementación propia y no incluye código de scrcpy.
+
+La tipografía de la app es Barlow, incluida sin modificar en assets/fuentes/:
+
+    Barlow
+    Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
+    Licencia SIL Open Font License 1.1: licencias/Barlow-OFL.txt
