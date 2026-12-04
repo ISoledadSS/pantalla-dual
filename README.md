@@ -13,7 +13,7 @@ Los APK firmados están en [Releases](https://github.com/ISoledadSS/pantalla-dua
 - Principal: el teléfono donde corren las apps y los emuladores. Android 10 o superior. No necesita esta app, solo la depuración USB activada.
 - Secundaria: el teléfono con esta app. Android 7 o superior, con USB OTG y decodificador H.264 por hardware (todos los razonables lo tienen).
 
-En términos USB los papeles van al revés de lo que sugiere el nombre: la secundaria es el anfitrión (host) del bus, alimenta el cable y habla ADB, y la principal es el dispositivo. Por eso el adaptador OTG va en la secundaria. Con un cable USB-C a USB-C los teléfonos negocian el papel y pueden quedar invertidos; el adaptador OTG lo fuerza.
+En términos USB los papeles van al revés de lo que sugiere el nombre: la secundaria es el anfitrión (host) del bus y habla ADB, y la principal es el dispositivo. Entre teléfonos recientes basta un cable USB-C a USB-C: los dos puertos pueden cambiar de papel (USB Power Delivery), y en la secundaria se elige en Ajustes, Dispositivos conectados, USB, «USB controlado por: Este dispositivo». Si esa opción no aparece, como en teléfonos más viejos, el adaptador OTG en la secundaria fuerza el papel de anfitrión.
 
 ## Cómo funciona
 

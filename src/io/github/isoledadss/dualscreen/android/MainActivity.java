@@ -338,7 +338,7 @@ public final class MainActivity extends Activity {
                     "Actívala en las opciones de desarrollador del principal (en Samsung, apaga el Bloqueador automático).");
         } else {
             home.setStatus(HomeScreen.NEUTRAL, "Conecta el teléfono principal",
-                    "Con el adaptador OTG en este teléfono y un cable que transmita datos.");
+                    "Con un cable USB-C a USB-C, o con el adaptador OTG en este teléfono.");
         }
     }
 
@@ -474,7 +474,8 @@ public final class MainActivity extends Activity {
                         "Actívala en las opciones de desarrollador del principal (en Samsung, apaga el Bloqueador automático).");
             } else {
                 setStatus(HomeScreen.ERROR, "No encuentro el teléfono principal",
-                        "Revisa el adaptador OTG en este teléfono y que el cable transmita datos.");
+                        "Revisa que el cable transmita datos. Con USB-C a USB-C, en Ajustes, Dispositivos conectados, "
+                                + "USB, elige «USB controlado por: Este dispositivo».");
             }
             return;
         }

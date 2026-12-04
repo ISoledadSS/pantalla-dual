@@ -57,15 +57,17 @@ final class HomeScreen {
     static final String REPOSITORY = "github.com/ISoledadSS/pantalla-dual";
 
     private static final String BEFORE = "El teléfono principal necesita Android 10 o superior y la depuración USB "
-            + "activada. Este teléfono lleva el adaptador OTG y un cable que transmita datos.";
+            + "activada. Entre teléfonos recientes basta un cable USB-C a USB-C; si alguno es más viejo, el adaptador "
+            + "OTG va en este teléfono, con un cable que transmita datos.";
 
     private static final String HELP_CONNECT = "1. En el principal, abre Ajustes, Acerca del teléfono (en Samsung, "
             + "Información de software) y toca siete veces «Número de compilación». Así aparecen las opciones de "
             + "desarrollador.\n"
             + "2. En las opciones de desarrollador, activa «Depuración USB». En Samsung, apaga también el Bloqueador "
             + "automático (Ajustes, Seguridad y privacidad), porque bloquea los comandos por cable.\n"
-            + "3. Pon el adaptador OTG en este teléfono y conecta el cable al principal. Con un cable USB-C a USB-C "
-            + "directo, los teléfonos negocian cuál manda y pueden quedar al revés.\n"
+            + "3. Conecta los teléfonos. Con un cable USB-C a USB-C, abre aquí Ajustes, Dispositivos conectados, USB, "
+            + "y en «USB controlado por» elige «Este dispositivo». Si esa opción no aparece, pon el adaptador OTG en "
+            + "este teléfono y usa un cable que transmita datos.\n"
             + "4. Elige un modo. La primera vez, acepta aquí el permiso USB y, en el principal, marca «Permitir "
             + "siempre» y toca «Permitir».\n\n"
             + "Durante el uso, el botón Atrás de este teléfono es el Atrás del principal en pantalla extendida; en "
@@ -315,7 +317,7 @@ final class HomeScreen {
         texts.addView(statusDetail);
         box.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         setStatus(NEUTRAL, "Conecta el teléfono principal",
-                "Con el adaptador OTG en este teléfono y un cable que transmita datos.");
+                "Con un cable USB-C a USB-C, o con el adaptador OTG en este teléfono.");
         return box;
     }
 
