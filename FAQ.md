@@ -14,6 +14,7 @@ La ayuda de Pantalla Dual vive aquí, no dentro de la app. El principal es el te
 - [Cuánto retraso tiene](#cuánto-retraso-tiene)
 - [Qué significa cada mensaje](#qué-significa-cada-mensaje)
 - [Qué no funciona](#qué-no-funciona)
+- [Cómo se actualiza](#cómo-se-actualiza)
 - [Seguridad](#seguridad)
 
 ## Qué necesito
@@ -120,11 +121,19 @@ Por cable hay menos retraso que por wifi. Sin cable ayuda:
 - No hay audio en el secundario: el sonido sale del principal.
 - Nada va por Bluetooth: el video no cabe en su ancho de banda.
 
+## Cómo se actualiza
+
+Desde la 0.7, al abrirse (cada seis horas como máximo) la app revisa en GitHub si hay una versión nueva. Si la hay, la primera página dice «Versión X disponible»: «Novedades» muestra qué cambió y «Actualizar» la descarga y la instala. Android siempre pide confirmar, y la primera vez pide además permitir que Pantalla Dual instale apps. Al abrirla ya actualizada, muestra una vez sus novedades.
+
+«Buscar actualización», al final de la página, revisa en ese momento. Para que no revise sola, apaga «Buscar actualizaciones» en Avanzado.
+
+Una versión de prueba, firmada con otra llave, no se puede actualizar así: desinstálala e instala la publicada en GitHub.
+
 ## Seguridad
 
 - Mientras está conectado, el secundario tiene permisos de depuración sobre el principal: puede controlarlo, instalar apps y leer archivos accesibles a la depuración. El mando virtual actúa sobre la app que tenga el foco, no solo sobre el emulador.
 - «Permitir siempre» deja autorizada la llave del secundario: quien lo tenga y un cable controla el principal mientras la depuración USB esté activa. Al terminar, apaga la depuración; en Samsung, vuelve a encender el Bloqueador automático. En Opciones de desarrollador, «Revocar autorizaciones de depuración USB» borra la llave.
 - Con la depuración inalámbrica todo va cifrado y solo entra el teléfono emparejado; la llave vive en el Keystore del secundario y no sale de ahí. Aun así, enciéndela solo en redes tuyas y apágala cuando no la uses. Si el principal muestra un aviso de depuración o de vinculación que no esperabas, recházalo.
 - «Preparar el principal por cable» deja la depuración abierta por la red, sin cifrar, hasta reiniciar el principal o tocar «Dejar de escuchar por red». Nadie lo controla sin una llave autorizada, pero alguien en la misma red podría ver la imagen.
-- Internet solo se usa para descargar una vez el servidor de scrcpy, que se verifica con su huella SHA-256. Entre los teléfonos, todo va por el cable o por la red local.
+- Internet se usa para descargar una vez el servidor de scrcpy, que se verifica con su huella SHA-256, y para las actualizaciones: la app lee un archivo de texto de las versiones publicadas en GitHub y solo instala un APK con el tamaño y el SHA-256 que ese archivo anuncia, firmado con la misma llave que la app instalada; Android vuelve a comprobar la llave y pide confirmar. GitHub ve tu dirección IP, como en cualquier descarga. Entre los teléfonos, todo va por el cable o por la red local.
 - Lo ideal es que el secundario sea un teléfono dedicado: si ya no recibe parches de seguridad, mejor que no sea tu teléfono de todos los días.

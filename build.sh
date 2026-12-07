@@ -41,6 +41,11 @@ mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/assets/licencias" "$OUT/lib"
 # Licenses travel inside the APK, next to the fonts and the native code they cover.
 cp -r assets/. "$OUT/assets/"
 cp licencias/* NOTICE "$OUT/assets/licencias/"
+# So do this version's notes: the app shows them once, after updating.
+VERSION=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' AndroidManifest.xml)
+if [ -f "notas/v$VERSION.md" ]; then
+  cp "notas/v$VERSION.md" "$OUT/assets/novedades.md"
+fi
 
 aapt package -f -m -J "$OUT/gen" -M AndroidManifest.xml -S res -A "$OUT/assets" -I "$AJ" -F "$OUT/resources.apk"
 javac -Xlint:all -Xlint:-options -Werror -source 8 -target 8 -bootclasspath "$AJ" -cp "$CONSCRYPT/conscrypt.jar" \

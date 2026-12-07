@@ -62,6 +62,18 @@ final class HomeScreen {
 
         /** The help (FAQ.md on GitHub), at one of its sections or at the top if null. */
         void onOpenHelp(String section);
+
+        /** Download and install the version offered on the page. */
+        void onUpdate();
+
+        /** The notes of the version offered on the page. */
+        void onUpdateNotes();
+
+        /** Look for a new version now. */
+        void onCheckUpdate();
+
+        /** «Buscar actualizaciones» was turned on or off (already saved). */
+        void onUpdatesChanged(boolean enabled);
     }
 
     static final int NEUTRAL = 0;
@@ -92,6 +104,10 @@ final class HomeScreen {
     private ProgressBar statusSpinner;
     private TextView statusTitle;
     private TextView statusDetail;
+    private View updateSection;
+    private TextView updateTitle;
+    private TextView updateDetail;
+    private View updateLinks;
     private View serverSection;
     private TextView downloadButton;
     private View wirelessSection;
@@ -132,6 +148,9 @@ final class HomeScreen {
         serverSection = serverSection();
         serverSection.setVisibility(View.GONE);
         page.addView(serverSection, matchWrap());
+        updateSection = updateSection();
+        page.addView(updateSection, margins(matchWrap(), 0, 18, 0, 0));
+        setUpdate(null);
 
         boolean wireless = WirelessLink.isWireless(prefs);
         page.addView(connectionRow(), margins(matchWrap(), 0, 16, 0, 0));
@@ -177,6 +196,14 @@ final class HomeScreen {
         page.addView(heading("Avanzado"));
         page.addView(checkRow("Estadísticas", null, MainActivity.PREF_STATS, false, null));
         page.addView(divider(), lineParams());
+        page.addView(checkRow("Buscar actualizaciones", null, Updater.PREF_ENABLED, true,
+                new FlatCheckbox.Listener() {
+                    @Override
+                    public void onChanged(boolean checked) {
+                        HomeScreen.this.actions.onUpdatesChanged(checked);
+                    }
+                }));
+        page.addView(divider(), lineParams());
 
         page.addView(helpLink("Ayuda", null), margins(wrapWrap(), 0, 24, 0, 0));
         page.addView(helpLink("Seguridad", HELP_SECURITY), wrapWrap());
@@ -188,6 +215,14 @@ final class HomeScreen {
             }
         });
         page.addView(code, wrapWrap());
+        TextView check = link("Buscar actualización");
+        check.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                HomeScreen.this.actions.onCheckUpdate();
+            }
+        });
+        page.addView(check, wrapWrap());
         TextView colophon = text("Pantalla Dual " + version + ". Licencia Apache 2.0.", 15, p.text2, REGULAR);
         page.addView(colophon, margins(matchWrap(), 0, 8, 0, 0));
     }
@@ -258,6 +293,33 @@ final class HomeScreen {
         }
     }
 
+    /** A newer version to offer, or null to hide the lines. */
+    void setUpdate(String version) {
+        updateSection.setVisibility(version == null ? View.GONE : View.VISIBLE);
+        if (version == null) {
+            return;
+        }
+        updateTitle.setText("Versión " + version + " disponible");
+        updateDetail.setVisibility(View.GONE);
+        updateLinks.setVisibility(View.VISIBLE);
+    }
+
+    /** While it downloads, checks or waits for the system: what is happening, and no links. */
+    void setUpdateProgress(String detail) {
+        updateDetail.setText(detail);
+        updateDetail.setTextColor(p.text2);
+        updateDetail.setVisibility(View.VISIBLE);
+        updateLinks.setVisibility(View.GONE);
+    }
+
+    /** What went wrong; the links come back to try again. */
+    void setUpdateError(String detail) {
+        updateDetail.setText(detail);
+        updateDetail.setTextColor(p.error);
+        updateDetail.setVisibility(View.VISIBLE);
+        updateLinks.setVisibility(View.VISIBLE);
+    }
+
     void setDownloading(boolean busy) {
         downloadButton.setEnabled(!busy);
         downloadButton.setAlpha(busy ? 0.5f : 1f);
@@ -325,6 +387,48 @@ final class HomeScreen {
         box.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         setStatus(NEUTRAL, "Conecta el teléfono principal",
                 "Con un cable USB-C a USB-C, o con el adaptador OTG en este teléfono.");
+        return box;
+    }
+
+    /** "Versión 0.8 disponible", with its two links, under a blue bar like the status. */
+    private View updateSection() {
+        LinearLayout box = new LinearLayout(activity);
+        box.setOrientation(LinearLayout.HORIZONTAL);
+        box.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        View bar = new View(activity);
+        bar.setBackgroundColor(p.accent);
+        box.addView(bar, new LinearLayout.LayoutParams(dp(3), ViewGroup.LayoutParams.MATCH_PARENT));
+
+        LinearLayout texts = new LinearLayout(activity);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.setPadding(dp(14), dp(2), 0, 0);
+        updateTitle = text("", 17, p.text, SEMIBOLD);
+        texts.addView(updateTitle);
+        updateDetail = text("", 16, p.text2, REGULAR);
+        updateDetail.setPadding(0, dp(4), 0, dp(2));
+        texts.addView(updateDetail);
+
+        LinearLayout links = new LinearLayout(activity);
+        links.setOrientation(LinearLayout.HORIZONTAL);
+        TextView install = link("Actualizar");
+        install.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                actions.onUpdate();
+            }
+        });
+        links.addView(install, wrapWrap());
+        TextView notes = link("Novedades");
+        notes.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                actions.onUpdateNotes();
+            }
+        });
+        links.addView(notes, margins(wrapWrap(), 28, 0, 0, 0));
+        updateLinks = links;
+        texts.addView(links);
+        box.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         return box;
     }
 
@@ -596,8 +700,7 @@ final class HomeScreen {
         }
     }
 
-    /** A link that opens the text under it, marked with + and − like the rest of the help. */
-    /** A link that shows or hides {@code content} under it. */
+    /** A link that shows or hides {@code content} under it, marked with + and −. */
     private View unfolding(final String label, View content) {
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.VERTICAL);

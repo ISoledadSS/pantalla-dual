@@ -13,6 +13,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
+import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
@@ -61,6 +62,7 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -82,6 +84,7 @@ import io.github.isoledadss.dualscreen.scrcpy.DeviceInfo;
 import io.github.isoledadss.dualscreen.scrcpy.ScrcpySession;
 import io.github.isoledadss.dualscreen.scrcpy.VideoPacketReader;
 import io.github.isoledadss.dualscreen.scrcpy.Wireless;
+import io.github.isoledadss.dualscreen.update.UpdateInfo;
 
 /**
  * Single screen app: a setup page, then a full-screen view of the main phone's virtual display, or,
@@ -134,6 +137,17 @@ public final class MainActivity extends Activity {
     private HomeScreen home;
     private boolean homeDark;
     private boolean downloading;
+
+    // Updates
+    private Updater updater;
+    /** The newer version offered on the first page, or null. */
+    private UpdateInfo update;
+    private boolean checkingUpdate;
+    /** Downloading, checking or waiting for the system's confirmation. */
+    private boolean updateBusy;
+    private String updateBusyDetail;
+    /** The install session this page started; set before the system can answer about it. */
+    private volatile int installSession = -1;
 
     // Display page
     private boolean displayMode;
@@ -237,12 +251,20 @@ public final class MainActivity extends Activity {
         filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
         filter.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);
         registerReceiver(usbReceiver, filter);
+        updater = new Updater(this, prefs);
+        updater.cleanUp();
+        registerReceiver(installReceiver, new IntentFilter(Updater.ACTION_INSTALL_STATUS),
+                Updater.PERMISSION_INSTALL_STATUS, ui);
         watchWifi();
         InputManager input = (InputManager) getSystemService(Context.INPUT_SERVICE);
         if (input != null) {
             input.registerInputDeviceListener(inputDevices, ui);
         }
         showSetup();
+        if (updater.shouldShowNotes()) {
+            updater.markNotesSeen();
+            NotesDialog.show(this, "Novedades de la " + versionName(), updater.bundledNotes());
+        }
     }
 
     /** A gamepad attached or removed: the first page says which one will be used. */
@@ -321,6 +343,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         unregisterReceiver(usbReceiver);
+        unregisterReceiver(installReceiver);
         InputManager input = (InputManager) getSystemService(Context.INPUT_SERVICE);
         if (input != null) {
             input.unregisterInputDeviceListener(inputDevices);
@@ -405,6 +428,8 @@ public final class MainActivity extends Activity {
             home.setDownloading(true);
             setStatus(HomeScreen.WORKING, "Descargando el servidor", "Desde GitHub, una sola vez.");
         }
+        showUpdate();
+        checkForUpdate(false);
     }
 
     private final HomeScreen.Actions homeActions = new HomeScreen.Actions() {
@@ -459,6 +484,224 @@ public final class MainActivity extends Activity {
         @Override
         public void onOpenHelp(String section) {
             openLink(HomeScreen.HELP_URL + (section == null ? "" : "#" + section));
+        }
+
+        @Override
+        public void onUpdate() {
+            startUpdate();
+        }
+
+        @Override
+        public void onUpdateNotes() {
+            if (update != null) {
+                NotesDialog.show(MainActivity.this, "Novedades de la " + update.version,
+                        update.notes.isEmpty() ? "Esta versión no trae notas." : update.notes);
+            }
+        }
+
+        @Override
+        public void onCheckUpdate() {
+            checkForUpdate(true);
+        }
+
+        @Override
+        public void onUpdatesChanged(boolean enabled) {
+            if (enabled) {
+                showUpdate();
+                checkForUpdate(false);
+            } else if (!updateBusy) {
+                update = null;
+                showUpdate();
+            }
+        }
+    };
+
+    // ------------------------------------------------------------------ updates
+
+    /** The version to offer, as the page should show it now. */
+    private void showUpdate() {
+        if (home == null || displayMode) {
+            return;
+        }
+        if (update == null && updater.isEnabled()) {
+            update = updater.cached();
+        }
+        home.setUpdate(update == null ? null : update.version);
+        if (update != null && updateBusy) {
+            home.setUpdateProgress(updateBusyDetail);
+        }
+    }
+
+    /** A look at GitHub for a newer version: every few hours on its own, or now if asked. */
+    private void checkForUpdate(final boolean byHand) {
+        if (checkingUpdate || updateBusy || (!byHand && !updater.isDue())) {
+            return;
+        }
+        checkingUpdate = true;
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                UpdateInfo found = null;
+                String problem = null;
+                try {
+                    found = updater.check();
+                } catch (IOException e) {
+                    problem = e.getMessage() == null ? "sin conexión" : e.getMessage();
+                }
+                final UpdateInfo result = found;
+                final String error = problem;
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        checkingUpdate = false;
+                        if (error == null) {
+                            update = result;
+                            showUpdate();
+                        }
+                        if (!byHand) {
+                            return; // a look on its own only speaks when there is something new
+                        }
+                        if (error != null) {
+                            Toast.makeText(MainActivity.this, "No pude revisar: " + error, Toast.LENGTH_LONG).show();
+                        } else if (result == null) {
+                            Toast.makeText(MainActivity.this, "Tienes la versión más nueva (" + versionName() + ").",
+                                    Toast.LENGTH_SHORT).show();
+                        }
+                    }
+                });
+            }
+        }, "update-check");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** Download, check and hand to the system, which asks before installing. */
+    private void startUpdate() {
+        final UpdateInfo info = update;
+        if (info == null || updateBusy) {
+            return;
+        }
+        if (!updater.canInstall()) {
+            Toast.makeText(this, "Permite que Pantalla Dual instale apps y vuelve a tocar «Actualizar».",
+                    Toast.LENGTH_LONG).show();
+            try {
+                startActivity(updater.installPermissionSettings());
+            } catch (ActivityNotFoundException e) {
+                // the confirmation screen will ask for it instead
+            }
+            return;
+        }
+        updateBusy = true;
+        setUpdateProgress("Descargando la " + info.version);
+        Thread t = new Thread(new Runnable() {
+            private long lastShown;
+
+            @Override
+            public void run() {
+                String problem = null;
+                try {
+                    File apk = updater.download(info, new Updater.Progress() {
+                        @Override
+                        public void onProgress(long bytes, long total) {
+                            long now = SystemClock.uptimeMillis();
+                            if (now - lastShown >= 250 || bytes >= total) {
+                                lastShown = now;
+                                postUpdateProgress("Descargando: " + Updater.megabytes(bytes, total));
+                            }
+                        }
+                    });
+                    postUpdateProgress("Comprobando la firma");
+                    problem = updater.verify(apk, info);
+                    if (problem == null) {
+                        int session = updater.prepare(apk);
+                        installSession = session; // before the system can answer about it
+                        try {
+                            updater.commit(session);
+                        } catch (IOException | RuntimeException e) {
+                            installSession = -1;
+                            updater.abandon(session);
+                            throw e;
+                        }
+                        postUpdateProgress("Confirma la instalación");
+                    }
+                } catch (IOException e) {
+                    problem = e.getMessage() == null ? "No se pudo descargar." : e.getMessage();
+                } catch (RuntimeException e) {
+                    problem = "No se pudo instalar: " + e.getMessage();
+                }
+                if (problem != null) {
+                    final String error = problem;
+                    ui.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            updateBusy = false;
+                            setUpdateError(error);
+                        }
+                    });
+                }
+            }
+        }, "update-download");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private void postUpdateProgress(final String detail) {
+        ui.post(new Runnable() {
+            @Override
+            public void run() {
+                if (updateBusy) {
+                    setUpdateProgress(detail);
+                }
+            }
+        });
+    }
+
+    private void setUpdateProgress(String detail) {
+        updateBusyDetail = detail;
+        if (home != null && !displayMode) {
+            home.setUpdateProgress(detail);
+        }
+    }
+
+    private void setUpdateError(String detail) {
+        if (home != null && !displayMode) {
+            home.setUpdate(update == null ? null : update.version);
+            home.setUpdateError(detail);
+        }
+    }
+
+    /** The system's answer about the install: first the screen to confirm it, then the result. */
+    private final BroadcastReceiver installReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            int session = installSession;
+            if (session < 0 || intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1) != session) {
+                return; // not the install this page started
+            }
+            int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+            if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                Intent confirm = updater.confirmation(intent, session);
+                if (confirm != null) {
+                    try {
+                        startActivity(confirm);
+                        return;
+                    } catch (ActivityNotFoundException e) {
+                        // falls through to the failure below
+                    }
+                }
+                updater.abandon(session);
+                installSession = -1;
+                updateBusy = false;
+                setUpdateError("La confirmación no vino del sistema: no se instala.");
+                return;
+            }
+            installSession = -1;
+            updateBusy = false;
+            if (status == PackageInstaller.STATUS_SUCCESS) {
+                setUpdateProgress("Actualizada. Vuelve a abrir la app.");
+            } else {
+                setUpdateError(Updater.failure(intent));
+            }
         }
     };
 

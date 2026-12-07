@@ -68,7 +68,8 @@ jobs:
           CP=build/deps/conscrypt-openjdk-uber-2.10.0.jar
           javac -Xlint:all -Xlint:-options -Werror -source 8 -target 8 -cp "$CP" -d build/jvm \
             $(find src/io/github/isoledadss/dualscreen/adb src/io/github/isoledadss/dualscreen/scrcpy \
-                   src/io/github/isoledadss/dualscreen/pad src/io/github/isoledadss/dualscreen/video test -name '*.java')
+                   src/io/github/isoledadss/dualscreen/pad src/io/github/isoledadss/dualscreen/video \
+                   src/io/github/isoledadss/dualscreen/update test -name '*.java')
           java -cp "build/jvm:$CP" io.github.isoledadss.dualscreen.test.SelfTest
 
       - name: Llave de firma
@@ -93,6 +94,8 @@ jobs:
           ./build.sh
           cp build/apk/PantallaDual.apk "PantallaDual-${TAG}.apk"
           sha256sum "PantallaDual-${TAG}.apk" > "PantallaDual-${TAG}.apk.sha256"
+          # Lo que lee la app para ofrecer esta versión; siempre con el mismo nombre.
+          tools/actualizacion.sh "PantallaDual-${TAG}.apk" "$TAG" > actualizacion.txt
 
       - name: Borrar la llave
         if: always()
@@ -105,5 +108,5 @@ jobs:
           # Las notas salen de notas/vX.Y.md si existe; si no, GitHub las arma con los commits.
           if [ -f "notas/${TAG}.md" ]; then NOTES=(--notes-file "notas/${TAG}.md"); else NOTES=(--generate-notes); fi
           gh release create "$TAG" --target "$GITHUB_SHA" \
-            "PantallaDual-${TAG}.apk" "PantallaDual-${TAG}.apk.sha256" \
+            "PantallaDual-${TAG}.apk" "PantallaDual-${TAG}.apk.sha256" actualizacion.txt \
             --title "Pantalla Dual ${TAG}" "${NOTES[@]}"

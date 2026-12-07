@@ -43,6 +43,7 @@ import io.github.isoledadss.dualscreen.scrcpy.Controller;
 import io.github.isoledadss.dualscreen.scrcpy.ScrcpySession;
 import io.github.isoledadss.dualscreen.scrcpy.VideoPacketReader;
 import io.github.isoledadss.dualscreen.scrcpy.Wireless;
+import io.github.isoledadss.dualscreen.update.UpdateChecks;
 
 /** Runs the host-side protocol code against FakeAdbd. Exits with status 1 on failure. */
 public final class SelfTest {
@@ -68,6 +69,7 @@ public final class SelfTest {
         PairingChecks.run(SelfTest::check);
         testWirelessDebugging();
         testUsb();
+        UpdateChecks.run(SelfTest::check);
         System.out.println("OK: " + checks + " comprobaciones");
     }
 

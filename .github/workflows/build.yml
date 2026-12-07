@@ -41,7 +41,8 @@ jobs:
           CP=build/deps/conscrypt-openjdk-uber-2.10.0.jar
           javac -Xlint:all -Xlint:-options -Werror -source 8 -target 8 -cp "$CP" -d build/jvm \
             $(find src/io/github/isoledadss/dualscreen/adb src/io/github/isoledadss/dualscreen/scrcpy \
-                   src/io/github/isoledadss/dualscreen/pad src/io/github/isoledadss/dualscreen/video test -name '*.java')
+                   src/io/github/isoledadss/dualscreen/pad src/io/github/isoledadss/dualscreen/video \
+                   src/io/github/isoledadss/dualscreen/update test -name '*.java')
           java -cp "build/jvm:$CP" io.github.isoledadss.dualscreen.test.SelfTest
 
       - name: Reescritura del SPS contra FFmpeg
