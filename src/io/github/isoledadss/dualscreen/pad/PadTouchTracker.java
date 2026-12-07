@@ -263,16 +263,18 @@ public final class PadTouchTracker {
         }
         if (l.hasCStick) {
             // The 3DS's small C-Stick catches from further out; a controller's right stick is full size.
-            float reach = l.style == PadLayout.STYLE_3DS ? CSTICK_REACH : STICK_REACH;
+            float reach = PadLayout.hasSmallCStick(l.style) ? CSTICK_REACH : STICK_REACH;
             d = distance(x, y, l.cStickX, l.cStickY) / (reach * l.cStickR);
             if (d <= 1f && d < best) {
                 best = d;
                 zone = ZONE_CSTICK;
             }
         }
-        d = distance(x, y, l.faceX, l.faceY) / faceReach(l);
-        if (d <= 1f && d < best) {
-            zone = ZONE_FACE;
+        if (l.hasFace) {
+            d = distance(x, y, l.faceX, l.faceY) / faceReach(l);
+            if (d <= 1f && d < best) {
+                zone = ZONE_FACE;
+            }
         }
         return zone;
     }
@@ -302,7 +304,7 @@ public final class PadTouchTracker {
             best = d;
             zone = ZONE_DPAD;
         }
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; l.hasFace && i < 4; i++) {
             if ((d = distance(x, y, l.faceCx[i], l.faceCy[i]) / l.faceR) <= 1f && d < best) {
                 best = d;
                 zone = ZONE_FACE;

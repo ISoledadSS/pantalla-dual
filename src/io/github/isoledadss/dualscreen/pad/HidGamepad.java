@@ -29,6 +29,12 @@ public final class HidGamepad {
     /** 4 axes x 16 bits, 16 buttons, 4-bit hat + 4 bits of padding. */
     public static final int REPORT_SIZE = 11;
 
+    /**
+     * Over Bluetooth the same report goes with report id 1: Android's HID Device stack puts the id
+     * byte in front of it, and the host reads the same 11 bytes after it.
+     */
+    public static final int BLUETOOTH_REPORT_ID = 1;
+
     public static final int BUTTON_A = 1;           // HID button 1  -> BTN_SOUTH  -> KEYCODE_BUTTON_A
     public static final int BUTTON_B = 1 << 1;      // HID button 2  -> BTN_EAST   -> KEYCODE_BUTTON_B
     public static final int BUTTON_X = 1 << 3;      // HID button 4  -> BTN_NORTH  -> KEYCODE_BUTTON_X
@@ -96,6 +102,20 @@ public final class HidGamepad {
 
     public static byte[] reportDescriptor() {
         return REPORT_DESCRIPTOR.clone();
+    }
+
+    /**
+     * The same gamepad for the Bluetooth mode: Report ID 1 right after the application collection
+     * opens, so it covers every input item. Buttons, axes and the hat map exactly as over UHID.
+     */
+    public static byte[] bluetoothDescriptor() {
+        byte[] d = new byte[REPORT_DESCRIPTOR.length + 2];
+        int open = 6; // Usage Page, Usage (Game Pad), Collection (Application): 2 bytes each
+        System.arraycopy(REPORT_DESCRIPTOR, 0, d, 0, open);
+        d[open] = (byte) 0x85; // Report ID
+        d[open + 1] = (byte) BLUETOOTH_REPORT_ID;
+        System.arraycopy(REPORT_DESCRIPTOR, open, d, open + 2, REPORT_DESCRIPTOR.length - open);
+        return d;
     }
 
     /**

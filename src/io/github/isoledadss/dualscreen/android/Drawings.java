@@ -21,6 +21,7 @@ final class Drawings {
     static final int EMULATOR = 0;
     static final int EXTENDED = 1;
     static final int CONTROLLER = 2;
+    static final int BLUETOOTH = 3;
 
     private Drawings() {
     }
@@ -229,6 +230,32 @@ final class Drawings {
                 rect(c, 52f, 22f, 58f, 25f);
                 stroke(p.text, 4.4f);
                 round(c, 2.3f, 2.3f, 97.7f, 53.7f, 6f);
+            } else if (which == BLUETOOTH) {
+                // Two phones as gamepads, one behind the other: one more player each.
+                fill(p.bg);
+                round(c, 34f, 2.3f, 97.7f, 38f, 5f);
+                fill(p.inkSoft);
+                c.drawCircle(86f, 10.5f, 2.3f, paint);
+                c.drawCircle(86f, 20.5f, 2.3f, paint);
+                c.drawCircle(81f, 15.5f, 2.3f, paint);
+                c.drawCircle(91f, 15.5f, 2.3f, paint);
+                stroke(p.text2, 3.6f);
+                round(c, 34f, 2.3f, 97.7f, 38f, 5f);
+                // the front one covers the corner of the other
+                fill(p.bg);
+                round(c, 2.3f, 18f, 66f, 53.7f, 5f);
+                fill(p.inkStrong);
+                rect(c, 10.5f, 33.7f, 23.5f, 38.3f);
+                rect(c, 14.7f, 29.5f, 19.3f, 42.5f);
+                c.drawCircle(52f, 30.3f, 2.6f, paint);
+                c.drawCircle(52f, 41.7f, 2.6f, paint);
+                c.drawCircle(46.3f, 36f, 2.6f, paint);
+                c.drawCircle(57.7f, 36f, 2.6f, paint);
+                fill(p.inkSoft);
+                rect(c, 28.5f, 34.5f, 33f, 37.5f);
+                rect(c, 35.5f, 34.5f, 40f, 37.5f);
+                stroke(p.text, 4.4f);
+                round(c, 2.3f, 18f, 66f, 53.7f, 5f);
             } else {
                 fill(p.bg);
                 round(c, 2.3f, 2.3f, 53.7f, 97.7f, 6f);

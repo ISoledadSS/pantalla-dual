@@ -6,9 +6,12 @@ package io.github.isoledadss.dualscreen.android;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.PendingIntent;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
@@ -68,6 +71,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 import io.github.isoledadss.dualscreen.adb.AdbConnection;
 import io.github.isoledadss.dualscreen.adb.AdbServices;
@@ -96,6 +100,10 @@ public final class MainActivity extends Activity {
 
     private static final String ACTION_USB_PERMISSION = "io.github.isoledadss.dualscreen.USB_PERMISSION";
     private static final int REQUEST_PICK_SERVER = 1;
+    private static final int REQUEST_ENABLE_BLUETOOTH = 2;
+    private static final int REQUEST_VISIBLE = 3;
+    /** How long this phone stays visible to the main phone's search, when asked. */
+    private static final int VISIBLE_SECONDS = 120;
     /** What to do once the USB permission arrives. */
     private static final int ACTION_EXTENDED = 0;
     private static final int ACTION_EMULATOR = 1;
@@ -103,10 +111,12 @@ public final class MainActivity extends Activity {
     private static final int ACTION_STOP_WIRELESS = 3;
     private static final int ACTION_CONTROLLER = 4;
 
-    /** The three modes on the first page. */
+    /** The modes on the first page. */
     static final int MODE_EXTENDED = 0;
     static final int MODE_EMULATOR = 1;
     static final int MODE_CONTROLLER = 2;
+    /** Controller mode over Bluetooth: no debugging, no server, one more player per phone. */
+    static final int MODE_BLUETOOTH = 3;
 
     /**
      * Controller mode over wifi: with no video going the other way, the main phone's wifi would doze
@@ -176,6 +186,12 @@ public final class MainActivity extends Activity {
     private boolean controllerMode;
     /** Emulator mode with the on-screen controls (4:3 bottom screen in the middle). */
     private boolean padMode;
+    /** Controller mode as a Bluetooth gamepad (controllerMode is set too): reports go to {@link #bluetoothPad}. */
+    private boolean bluetoothMode;
+    private BluetoothPad bluetoothPad;
+    private int bluetoothState = -1;
+    /** The visibility request goes out by itself once per session, the first time there is no host. */
+    private boolean askedVisible;
     private int pendingAction;
     private boolean sessionOverUsb;
     private boolean wirelessBusy;
@@ -369,6 +385,16 @@ public final class MainActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        // Android lets go of the Bluetooth gamepad while this app is off screen: take it back.
+        BluetoothPad bp = bluetoothPad;
+        if (bp != null) {
+            bp.resume();
+        }
+    }
+
+    @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         boolean dark = (newConfig.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
@@ -397,6 +423,14 @@ public final class MainActivity extends Activity {
         }
         if (sessionEditor != null) {
             closeSessionEditor();
+            return;
+        }
+        if (displayMode && bluetoothMode) {
+            if (bluetoothState == BluetoothPad.CONNECTED) {
+                toggleToolbar(); // mid-game, back is not a way out
+            } else {
+                stopSession(null);
+            }
             return;
         }
         if (displayMode) {
@@ -1239,6 +1273,27 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_ENABLE_BLUETOOTH) {
+            if (displayMode) {
+                return;
+            }
+            if (resultCode == RESULT_OK) {
+                beginBluetoothSession();
+            } else {
+                setStatus(HomeScreen.ERROR, "Falta encender el Bluetooth", "El mando Bluetooth lo necesita.");
+            }
+            return;
+        }
+        if (requestCode == REQUEST_VISIBLE) {
+            if (bluetoothMode && displayMode) {
+                // Accepted: the result is the number of seconds. Refused: RESULT_CANCELED.
+                int seconds = resultCode > 1 ? resultCode : VISIBLE_SECONDS;
+                Toast.makeText(this, resultCode == RESULT_CANCELED
+                        ? "Sin hacerlo visible, el teléfono principal no lo encuentra al buscar."
+                        : "Visible por " + seconds + " segundos.", Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
         if (requestCode != REQUEST_PICK_SERVER || resultCode != RESULT_OK || data == null || data.getData() == null) {
             return;
         }
@@ -1271,6 +1326,10 @@ public final class MainActivity extends Activity {
 
     private void startMode(int mode) {
         if (displayMode) {
+            return;
+        }
+        if (mode == MODE_BLUETOOTH) {
+            startBluetooth(); // no server and no debugging
             return;
         }
         boolean emulator = mode == MODE_EMULATOR;
@@ -1882,6 +1941,186 @@ public final class MainActivity extends Activity {
         }, "list-apps").start();
     }
 
+    // ------------------------------------------------------------------ Bluetooth gamepad
+
+    /** Checks what the mode needs before the session screen: Android 9, a Bluetooth adapter, and it on. */
+    private void startBluetooth() {
+        if (Build.VERSION.SDK_INT < BluetoothPad.MIN_SDK) {
+            setStatus(HomeScreen.ERROR, "Este teléfono no puede ser mando Bluetooth",
+                    "Necesita Android 9 o más reciente, y este tiene Android " + Build.VERSION.RELEASE
+                            + ". Úsalo en el modo mando, con cable o wifi.");
+            return;
+        }
+        BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+        if (adapter == null) {
+            setStatus(HomeScreen.ERROR, "Este teléfono no tiene Bluetooth", null);
+            return;
+        }
+        boolean on;
+        try {
+            on = adapter.isEnabled();
+        } catch (RuntimeException e) {
+            on = false;
+        }
+        if (on) {
+            beginBluetoothSession();
+            return;
+        }
+        try {
+            startActivityForResult(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), REQUEST_ENABLE_BLUETOOTH);
+        } catch (ActivityNotFoundException | SecurityException e) {
+            setStatus(HomeScreen.ERROR, "Falta encender el Bluetooth", "Enciéndelo en los ajustes y vuelve a intentar.");
+        }
+    }
+
+    private void beginBluetoothSession() {
+        sessionGeneration++;
+        bluetoothMode = true;
+        controllerMode = true;
+        emulatorMode = false;
+        padMode = true;
+        sessionOverUsb = false;
+        mainModel = "";
+        physicalPadMode = hasPhysicalGamepad();
+        physicalPad.reset();
+        lastPadReport = null;
+        lastPadSentAt = 0;
+        bluetoothState = -1;
+        askedVisible = false;
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        showDisplay();
+        showOverlay("Preparando el Bluetooth...");
+        bluetoothPad = new BluetoothPad(this, bluetoothListener);
+        bluetoothPad.start();
+    }
+
+    private final BluetoothPad.Listener bluetoothListener = new BluetoothPad.Listener() {
+        @Override
+        public void onState(int state, String host) {
+            if (!bluetoothMode || !displayMode || bluetoothPad == null) {
+                return;
+            }
+            bluetoothState = state;
+            showBluetoothState(state, host);
+        }
+    };
+
+    private void showBluetoothState(int state, String host) {
+        String main = host != null ? "«" + host + "»" : "el teléfono principal";
+        ui.removeCallbacks(hideOverlayLater);
+        switch (state) {
+            case BluetoothPad.STARTING:
+                showOverlay("Preparando el Bluetooth...");
+                break;
+            case BluetoothPad.WAITING: {
+                String name = bluetoothPad.localName();
+                showOverlay("Falta vincularlo. En el teléfono principal abre los ajustes de Bluetooth, busca "
+                        + (name != null ? "«" + name + "»" : "este teléfono")
+                        + " y vincúlalo. Acepta el código en los dos.", false);
+                if (!askedVisible) {
+                    askedVisible = true;
+                    requestVisible(); // so the main phone's search finds it
+                }
+                break;
+            }
+            case BluetoothPad.CONNECTING:
+                showOverlay("Conectando con " + main + "...");
+                break;
+            case BluetoothPad.CONNECTED:
+                showOverlay("Listo. " + (host != null ? main : "El teléfono principal")
+                        + " ya ve este teléfono como un mando.", false);
+                ui.postDelayed(hideOverlayLater, 4000);
+                break;
+            case BluetoothPad.LOST:
+                showOverlay("Sin conexión con " + main + ". Toca un control para reconectar, o en ··· elige "
+                        + "«Elegir teléfono».", false);
+                break;
+            case BluetoothPad.PAUSED:
+                showOverlay("En pausa: Android suelta el mando cuando la app sale de la pantalla.");
+                if (hasWindowFocus()) {
+                    bluetoothPad.resume(); // still on screen (the Bluetooth service restarted, say)
+                }
+                break;
+            case BluetoothPad.UNSUPPORTED:
+                stopWithError("Este teléfono no puede ser mando Bluetooth", "Su sistema no trae el perfil "
+                        + "HID Device de Android, que es lo que deja a un teléfono actuar como mando. Usa el "
+                        + "modo mando, con cable o wifi, o prueba en otro teléfono.");
+                break;
+            case BluetoothPad.BUSY:
+                stopWithError("Otra app usa el Bluetooth como mando o teclado",
+                        "Android deja que solo una app a la vez actúe así. Ciérrala y vuelve a intentar.");
+                break;
+            case BluetoothPad.FAILED:
+                stopWithError("El Bluetooth no aceptó el mando", "Apaga y enciende el Bluetooth y vuelve a intentar.");
+                break;
+            case BluetoothPad.BLUETOOTH_OFF:
+                stopWithError("Se apagó el Bluetooth", null);
+                break;
+            default:
+                break;
+        }
+    }
+
+    /** Asks the system to show this phone in the main phone's search for {@link #VISIBLE_SECONDS}. */
+    private void requestVisible() {
+        Intent intent = new Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE);
+        intent.putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, VISIBLE_SECONDS);
+        try {
+            startActivityForResult(intent, REQUEST_VISIBLE);
+        } catch (ActivityNotFoundException | SecurityException e) {
+            Toast.makeText(this, "No pude hacerlo visible: abre los ajustes de Bluetooth de este teléfono.",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** The phones already paired with this one, to connect to one of them by hand. */
+    private void chooseBluetoothHost() {
+        final BluetoothPad bp = bluetoothPad;
+        BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+        if (bp == null || adapter == null) {
+            return;
+        }
+        ui.removeCallbacks(hideToolbarRunnable);
+        final List<BluetoothDevice> devices = new ArrayList<BluetoothDevice>();
+        List<String> names = new ArrayList<String>();
+        try {
+            Set<BluetoothDevice> bonded = adapter.getBondedDevices();
+            if (bonded != null) {
+                for (BluetoothDevice d : bonded) {
+                    String name = d.getName();
+                    devices.add(d);
+                    names.add(name != null && !name.trim().isEmpty() ? name.trim() : "Sin nombre");
+                }
+            }
+        } catch (RuntimeException e) {
+            devices.clear();
+        }
+        if (devices.isEmpty()) {
+            Toast.makeText(this, "Todavía no hay teléfonos vinculados: vincúlalo desde el teléfono principal.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("¿Con cuál me conecto?")
+                .setItems(names.toArray(new String[0]), new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        if (toolbar != null) {
+                            toolbar.setVisibility(View.GONE);
+                        }
+                        bp.connect(devices.get(which));
+                    }
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    private void stopWithError(String title, String detail) {
+        stopSessionQuietly();
+        showSetup();
+        setStatus(HomeScreen.ERROR, title, detail);
+    }
+
     private void stopSession(String message) {
         stopSessionQuietly();
         showSetup();
@@ -1898,6 +2137,13 @@ public final class MainActivity extends Activity {
         final Controller pc = padController;
         final ScrcpySession ps = padSession;
         final AdbConnection c = adb;
+        BluetoothPad bp = bluetoothPad;
+        bluetoothPad = null;
+        bluetoothMode = false;
+        bluetoothState = -1;
+        if (bp != null) {
+            bp.stop(); // the main phone sees the gamepad leave
+        }
         controller = null;
         decoder = null;
         session = null;
@@ -2043,7 +2289,8 @@ public final class MainActivity extends Activity {
         toolbar.setBackground(barBg);
         toolbar.setClickable(true); // touches on the strip do not reach the video under it
         if (emulatorMode || controllerMode) {
-            TextView label = text(controllerMode ? "Modo mando" : "Modo emulador", 16, SESSION_TEXT2, false);
+            TextView label = text(bluetoothMode ? "Bluetooth" : controllerMode ? "Modo mando" : "Modo emulador",
+                    16, SESSION_TEXT2, false);
             label.setPadding(dp(8), 0, dp(8), 0);
             toolbar.addView(label);
             if (padView != null) {
@@ -2051,6 +2298,21 @@ public final class MainActivity extends Activity {
                     @Override
                     public void onClick(View v) {
                         openSessionEditor();
+                    }
+                }));
+            }
+            if (bluetoothMode) {
+                toolbar.addView(toolbarButton("Hacer visible", new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        toolbar.setVisibility(View.GONE);
+                        requestVisible();
+                    }
+                }));
+                toolbar.addView(toolbarButton("Elegir teléfono", new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        chooseBluetoothHost();
                     }
                 }));
             }
@@ -2304,7 +2566,8 @@ public final class MainActivity extends Activity {
      */
     private void sendPadReport(byte[] screen) {
         Controller c = padController;
-        if (c == null) {
+        BluetoothPad bp = bluetoothPad;
+        if (c == null && bp == null) {
             return;
         }
         byte[] base = screen != null ? screen : padView != null ? padView.currentReport() : HidGamepad.neutralReport();
@@ -2314,7 +2577,11 @@ public final class MainActivity extends Activity {
         }
         lastPadReport = report;
         lastPadSentAt = SystemClock.uptimeMillis();
-        c.send(ControlMessages.uhidInput(HidGamepad.HID_ID, report));
+        if (bp != null) {
+            bp.send(report);
+        } else {
+            c.send(ControlMessages.uhidInput(HidGamepad.HID_ID, report));
+        }
     }
 
     /** The physical gamepad changed: to the main phone, and lit on the screen in controller mode. */
@@ -2519,8 +2786,11 @@ public final class MainActivity extends Activity {
             if (t == null || t.getParent() == null || displayRoot == null) {
                 return;
             }
-            String network = networkSummary();
-            if (controllerMode) {
+            BluetoothPad bp = bluetoothPad;
+            String network = bp != null ? null : networkSummary();
+            if (bp != null) {
+                t.setText("Bluetooth: " + bp.takeSentCount() + " reportes en el último segundo");
+            } else if (controllerMode) {
                 t.setText("red, ida y vuelta: " + (network != null ? network : "sin datos todavía"));
             } else {
                 VideoDecoder d = decoder;

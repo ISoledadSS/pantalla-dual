@@ -23,10 +23,14 @@ import java.util.List;
  * - PSP: D-pad above and the analog nub under it; △ ○ ✕ □; L and R; SELECT, HOME and START.
  * - N64: stick above and the D-pad further in; the four C buttons, B and the big A on the right;
  *   L, Z and R on top; START in the middle.
+ * - 3DS: like the Switch's, with the small C-Stick and without L3/R3. DS: a big D-pad and ABXY,
+ *   L and R, SELECT and START.
+ * - Game Boy / Color: a big D-pad, B and A on a slant, SELECT and START. Game Boy Advance: the
+ *   same with L and R.
  *
  * What each control sends follows what each family of emulators expects out of the box. Nintendo
- * layouts send buttons by their letter (A is KEYCODE_BUTTON_A wherever it sits), as Azahar, melonDS
- * and the Switch emulators read them. PlayStation layouts send by position, as PPSSPP, DuckStation
+ * layouts send buttons by their letter (A is KEYCODE_BUTTON_A wherever it sits), as Azahar, melonDS,
+ * the Switch emulators and the Game Boy ones made for Android read them. PlayStation layouts send by position, as PPSSPP, DuckStation
  * and NetherSX2 read an Android gamepad: ✕ is BUTTON_A, ○ BUTTON_B, □ BUTTON_X and △ BUTTON_Y.
  * N64: A is BUTTON_A, B is BUTTON_X, Z is L2 and the C buttons push the right stick, as RetroArch
  * and Mupen64Plus FZ map them. Each emulator can still map it all differently.
@@ -47,6 +51,13 @@ public final class PadLayout {
     public static final int STYLE_N64 = 4;
     /** PS1 and PS2: a DualShock. */
     public static final int STYLE_PS = 5;
+    /** The 3DS and DS as whole-screen controllers, without the bottom screen. */
+    public static final int STYLE_3DS_PAD = 6;
+    public static final int STYLE_DS_PAD = 7;
+    /** Game Boy and Game Boy Color. */
+    public static final int STYLE_GB = 8;
+    /** Game Boy Advance. */
+    public static final int STYLE_GBA = 9;
 
     /** Face buttons with letters (Nintendo), with shapes (PlayStation), or the N64's C buttons. */
     public static final int FACE_NINTENDO = 0;
@@ -178,6 +189,8 @@ public final class PadLayout {
     public final int style;
     public final boolean hasStick;
     public final boolean hasCStick;
+    /** Four face buttons in a diamond; the Game Boys have A and B as buttons instead. */
+    public final boolean hasFace;
 
     public final int videoLeft;
     public final int videoTop;
@@ -237,6 +250,7 @@ public final class PadLayout {
     private static final class Draft {
         boolean stick;
         boolean cStick;
+        boolean face = true;
         int videoLeft;
         int videoTop;
         int videoWidth;
@@ -289,7 +303,7 @@ public final class PadLayout {
             d.dpadX = clampCenter(p.x, d.dpadR, w);
             d.dpadY = clampCenter(p.y, d.dpadR, h);
         }
-        if ((p = place(custom, FACE, w, h)) != null) {
+        if (d.face && (p = place(custom, FACE, w, h)) != null) {
             d.faceSpacing *= p.scale;
             d.faceR *= p.scale;
             float extent = d.faceSpacing + d.faceR;
@@ -304,6 +318,7 @@ public final class PadLayout {
 
         hasStick = d.stick;
         hasCStick = d.cStick;
+        hasFace = d.face;
         videoLeft = d.videoLeft;
         videoTop = d.videoTop;
         videoWidth = d.videoWidth;
@@ -340,8 +355,10 @@ public final class PadLayout {
         if (hasCStick) {
             list.add(new Part(CSTICK, cStickX, cStickY, cStickR, cStickR, true));
         }
-        float extent = faceSpacing + faceR;
-        list.add(new Part(FACE, faceX, faceY, extent, extent, true));
+        if (hasFace) {
+            float extent = faceSpacing + faceR;
+            list.add(new Part(FACE, faceX, faceY, extent, extent, true));
+        }
         parts = Collections.unmodifiableList(list);
     }
 
@@ -469,9 +486,7 @@ public final class PadLayout {
                 d.stickY = top + 0.80f * u;
                 d.stickR = 0.13f * u;
                 playStationFace(d);
-                float lw = 0.40f * u;
-                d.buttons.add(new Box("l", edge, shTop, edge + lw, shBottom, HidGamepad.BUTTON_L1, "L"));
-                d.buttons.add(new Box("r", w - edge - lw, shTop, w - edge, shBottom, HidGamepad.BUTTON_R1, "R"));
+                twoShoulders(d, w, u, shTop, shBottom, edge);
                 middleRow(d, cx, u, rowTop, rowBottom, "SELECT", "START");
                 break;
             case STYLE_N64:
@@ -499,6 +514,55 @@ public final class PadLayout {
                         TONE_BLUE));
                 d.buttons.add(round("b", w - 0.64f * u, top + 0.58f * u, 0.085f * u, HidGamepad.BUTTON_X, "B",
                         TONE_GREEN));
+                break;
+            case STYLE_3DS_PAD:
+                d.stick = true;
+                d.cStick = true;
+                d.stickX = outerLeft;
+                d.stickY = upperY;
+                d.stickR = 0.18f * u;
+                d.dpadX = innerLeft;
+                d.dpadY = lowerY;
+                d.dpadR = 0.165f * u;
+                d.cStickX = innerRight;
+                d.cStickY = lowerY;
+                d.cStickR = 0.12f * u;
+                fourShoulders(d, w, shTop, shBottom, edge, sw, gap, "L", "ZL", "ZR", "R");
+                middleRow(d, cx, u, rowTop, rowBottom, "SELECT", "START");
+                break;
+            case STYLE_DS_PAD:
+                d.dpadX = 0.40f * u;
+                d.dpadY = top + 0.52f * u;
+                d.dpadR = 0.21f * u;
+                d.faceSpacing = 0.15f * u;
+                d.faceR = 0.62f * d.faceSpacing;
+                d.faceX = w - 0.40f * u;
+                d.faceY = top + 0.52f * u;
+                twoShoulders(d, w, u, shTop, shBottom, edge);
+                bottomRow(d, cx, u, top);
+                break;
+            case STYLE_GB:
+            case STYLE_GBA:
+                boolean advance = style == STYLE_GBA;
+                d.face = false;
+                d.dpadX = (advance ? 0.40f : 0.42f) * u;
+                d.dpadY = top + 0.52f * u;
+                d.dpadR = (advance ? 0.20f : 0.21f) * u;
+                if (advance) {
+                    twoShoulders(d, w, u, shTop, shBottom, edge);
+                }
+                bottomRow(d, cx, u, top);
+                // A up and to the right, B down and to the left, as on the console.
+                float r = (advance ? 0.115f : 0.12f) * u;
+                d.buttons.add(round("a", w - (advance ? 0.34f : 0.36f) * u, top + (advance ? 0.46f : 0.44f) * u, r,
+                        HidGamepad.BUTTON_A, "A", TONE_NONE));
+                d.buttons.add(round("b", w - (advance ? 0.60f : 0.64f) * u, top + (advance ? 0.58f : 0.60f) * u, r,
+                        HidGamepad.BUTTON_B, "B", TONE_NONE));
+                // Nothing goes in the diamond; it sits where a finger never lands, out of the way.
+                d.faceX = w / 2f;
+                d.faceY = top + 0.5f * u;
+                d.faceSpacing = 0f;
+                d.faceR = 0f;
                 break;
             default: // Switch
                 d.stick = true;
@@ -533,6 +597,21 @@ public final class PadLayout {
         d.buttons.add(new Box("zr", w - edge - 2 * sw - gap, top, w - edge - sw - gap, bottom,
                 HidGamepad.BUTTON_R2, r2));
         d.buttons.add(new Box("r", w - edge - sw, top, w - edge, bottom, HidGamepad.BUTTON_R1, r1));
+    }
+
+    /** L and R alone, wide, at the corners. */
+    private static void twoShoulders(Draft d, int w, float u, float top, float bottom, float edge) {
+        float lw = 0.40f * u;
+        d.buttons.add(new Box("l", edge, top, edge + lw, bottom, HidGamepad.BUTTON_L1, "L"));
+        d.buttons.add(new Box("r", w - edge - lw, top, w - edge, bottom, HidGamepad.BUTTON_R1, "R"));
+    }
+
+    /** SELECT and START side by side at the bottom center, as on the DS and the Game Boys. */
+    private static void bottomRow(Draft d, float cx, float u, float top) {
+        float y0 = top + 0.80f * u;
+        float y1 = top + 0.90f * u;
+        d.buttons.add(new Box("select", cx - 0.22f * u, y0, cx - 0.04f * u, y1, HidGamepad.BUTTON_SELECT, "SELECT"));
+        d.buttons.add(new Box("start", cx + 0.04f * u, y0, cx + 0.22f * u, y1, HidGamepad.BUTTON_START, "START"));
     }
 
     /** SELECT, START and HOME between the hands. */
@@ -620,12 +699,17 @@ public final class PadLayout {
     }
 
     public static int validStyle(int style) {
-        return style >= STYLE_3DS && style <= STYLE_PS ? style : STYLE_3DS;
+        return style >= STYLE_3DS && style <= STYLE_GBA ? style : STYLE_3DS;
     }
 
-    /** Styles for controller mode, as offered to the user. */
+    /** Styles for controller mode (the whole screen, no bottom screen). */
     public static boolean isControllerStyle(int style) {
-        return style == STYLE_SWITCH || style == STYLE_PSP || style == STYLE_N64 || style == STYLE_PS;
+        return style >= STYLE_SWITCH && style <= STYLE_GBA;
+    }
+
+    /** The 3DS's small C-Stick, in emulator mode or as a controller. */
+    public static boolean hasSmallCStick(int style) {
+        return style == STYLE_3DS || style == STYLE_3DS_PAD;
     }
 
     public boolean inVideo(float x, float y) {

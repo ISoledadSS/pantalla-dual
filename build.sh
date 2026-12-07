@@ -36,7 +36,7 @@ fi
 CONSCRYPT=build/deps/conscrypt-android
 
 rm -rf "$OUT"
-mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/assets/licencias" "$OUT/lib"
+mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/stubs" "$OUT/assets/licencias" "$OUT/lib"
 
 # Licenses travel inside the APK, next to the fonts and the native code they cover.
 cp -r assets/. "$OUT/assets/"
@@ -48,9 +48,19 @@ if [ -f "notas/v$VERSION.md" ]; then
 fi
 
 aapt package -f -m -J "$OUT/gen" -M AndroidManifest.xml -S res -A "$OUT/assets" -I "$AJ" -F "$OUT/resources.apk"
-javac -Xlint:all -Xlint:-options -Werror -source 8 -target 8 -bootclasspath "$AJ" -cp "$CONSCRYPT/conscrypt.jar" \
+# Newer classes the app uses only where the phone has them (the Bluetooth gamepad, Android 9):
+# declarations in stubs/ to compile against, never packaged, so the phone's own classes are used.
+javac -Xlint:all -Xlint:-options -Werror -source 8 -target 8 -bootclasspath "$AJ" \
+  -d "$OUT/stubs" $(find stubs -name '*.java') 2>&1 | grep -v '^Picked up' || true
+test -f "$OUT/stubs/android/bluetooth/BluetoothHidDevice.class"
+javac -Xlint:all -Xlint:-options -Werror -source 8 -target 8 -bootclasspath "$AJ" \
+  -cp "$CONSCRYPT/conscrypt.jar:$OUT/stubs" \
   -d "$OUT/classes" $(find src third_party "$OUT/gen" -name '*.java') 2>&1 | grep -v '^Picked up' || true
 test -f "$OUT/classes/io/github/isoledadss/dualscreen/android/MainActivity.class"
+if [ -d "$OUT/classes/android" ]; then
+  echo "Una declaración de stubs/ terminó en el APK." >&2
+  exit 1
+fi
 dalvik-exchange --dex --min-sdk-version=24 --output="$OUT/classes.dex" "$OUT/classes" "$CONSCRYPT/conscrypt.jar" \
   2>&1 | grep -v '^Picked up' || true
 test -f "$OUT/classes.dex"

@@ -4,6 +4,8 @@
 package io.github.isoledadss.dualscreen.android;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -16,7 +18,6 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -36,10 +37,23 @@ final class PadEditor implements GamepadView.Listener {
 
     static final String PREF_PREFIX = "editado_";
 
-    /** In the order the editor offers them. */
-    private static final int[] STYLES = {PadLayout.STYLE_3DS, PadLayout.STYLE_DS, PadLayout.STYLE_SWITCH,
-            PadLayout.STYLE_PSP, PadLayout.STYLE_N64, PadLayout.STYLE_PS};
-    private static final String[] NAMES = {"3DS", "DS", "Switch", "PSP", "N64", "PS1/PS2"};
+    /** The controller mode's layouts, in the order the app offers them, with their names. */
+    static final int[] CONTROLLER_STYLES = {PadLayout.STYLE_3DS_PAD, PadLayout.STYLE_DS_PAD, PadLayout.STYLE_SWITCH,
+            PadLayout.STYLE_N64, PadLayout.STYLE_GBA, PadLayout.STYLE_GB, PadLayout.STYLE_PS, PadLayout.STYLE_PSP};
+    static final String[] CONTROLLER_NAMES = {"3DS", "DS", "Switch", "N64", "Game Boy Advance",
+            "Game Boy y Game Boy Color", "PS1 y PS2", "PSP"};
+
+    /** Every layout the editor can open: the emulator mode's two, then the controller mode's. */
+    private static final int[] STYLES = {PadLayout.STYLE_3DS, PadLayout.STYLE_DS, PadLayout.STYLE_3DS_PAD,
+            PadLayout.STYLE_DS_PAD, PadLayout.STYLE_SWITCH, PadLayout.STYLE_N64, PadLayout.STYLE_GBA,
+            PadLayout.STYLE_GB, PadLayout.STYLE_PS, PadLayout.STYLE_PSP};
+    /** Short, for the bar. */
+    private static final String[] NAMES = {"3DS, emulador", "DS, emulador", "3DS", "DS", "Switch", "N64", "GBA",
+            "GB y GBC", "PS1 y PS2", "PSP"};
+    /** Long, for the list. */
+    private static final String[] LONG_NAMES = {"Modo emulador: 3DS", "Modo emulador: DS", "Mando: 3DS", "Mando: DS",
+            "Mando: Switch", "Mando: N64", "Mando: Game Boy Advance", "Mando: Game Boy y Game Boy Color",
+            "Mando: PS1 y PS2", "Mando: PSP"};
 
     private static final int SURFACE = Color.argb(245, 20, 22, 25);
     private static final int LINE = Color.rgb(41, 45, 50);
@@ -55,7 +69,7 @@ final class PadEditor implements GamepadView.Listener {
     private final TextView smaller;
     private final TextView bigger;
     private final TextView hint;
-    private final TextView[] tabs;
+    private final TextView chooser;
     private GamepadView pad;
     private int style;
 
@@ -86,26 +100,18 @@ final class PadEditor implements GamepadView.Listener {
         bar.setBackground(barBg);
 
         if (withTabs) {
-            LinearLayout row = new LinearLayout(activity);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            tabs = new TextView[STYLES.length];
-            for (int i = 0; i < STYLES.length; i++) {
-                final int s = STYLES[i];
-                tabs[i] = button(NAMES[i], new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        showStyle(s);
-                    }
-                });
-                row.addView(tabs[i]);
-            }
-            HorizontalScrollView scroll = new HorizontalScrollView(activity);
-            scroll.setHorizontalScrollBarEnabled(false);
-            scroll.addView(row);
-            bar.addView(scroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+            chooser = button("", new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    chooseStyle();
+                }
+            });
+            chooser.setTextColor(ACCENT);
+            bar.addView(chooser);
+            bar.addView(new View(activity), new LinearLayout.LayoutParams(0, 1, 1f));
         } else {
-            tabs = null;
-            TextView title = label("Mover y ajustar " + name(this.style));
+            chooser = null;
+            TextView title = label("Mover y ajustar: " + name(this.style));
             bar.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
         smaller = button("−", new View.OnClickListener() {
@@ -173,6 +179,26 @@ final class PadEditor implements GamepadView.Listener {
         return NAMES[0];
     }
 
+    /** The list of every layout, the one on screen marked. */
+    private void chooseStyle() {
+        int checked = 0;
+        for (int i = 0; i < STYLES.length; i++) {
+            if (STYLES[i] == style) {
+                checked = i;
+            }
+        }
+        new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Diseño")
+                .setSingleChoiceItems(LONG_NAMES, checked, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        dialog.dismiss();
+                        showStyle(STYLES[which]);
+                    }
+                })
+                .show();
+    }
+
     static PadCustom load(SharedPreferences prefs, int style) {
         return PadCustom.decode(prefs.getString(PREF_PREFIX + style, null));
     }
@@ -190,13 +216,9 @@ final class PadEditor implements GamepadView.Listener {
         lp.topMargin = barHeight();
         root.addView(pad, 0, lp);
         pad.setEditing(true, style == PadLayout.STYLE_3DS || style == PadLayout.STYLE_DS);
-        if (tabs != null) {
-            for (int i = 0; i < STYLES.length; i++) {
-                boolean on = STYLES[i] == style;
-                tabs[i].setTextColor(on ? ACCENT : TEXT2);
-                tabs[i].setSelected(on);
-                tabs[i].setContentDescription("Diseño " + NAMES[i] + (on ? ", elegido" : ""));
-            }
+        if (chooser != null) {
+            chooser.setText(name(style) + "  ▾");
+            chooser.setContentDescription("Diseño: " + name(style) + ". Cambiar");
         }
         hint.bringToFront();
     }

@@ -4,6 +4,8 @@
 package io.github.isoledadss.dualscreen.android;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -12,6 +14,7 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.os.Build;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -41,7 +44,7 @@ import io.github.isoledadss.dualscreen.pad.PadLayout;
 final class HomeScreen {
 
     interface Actions {
-        /** MainActivity.MODE_EMULATOR, MODE_CONTROLLER or MODE_EXTENDED. */
+        /** MainActivity.MODE_EMULATOR, MODE_CONTROLLER, MODE_EXTENDED or MODE_BLUETOOTH. */
         void onStartMode(int mode);
 
         void onDownloadServer();
@@ -168,11 +171,20 @@ final class HomeScreen {
         page.addView(modeRow(Drawings.EMULATOR, "Modo emulador", "La pantalla de abajo, con controles.",
                 MainActivity.MODE_EMULATOR));
         page.addView(divider(), margins(lineParams(), 70, 0, 0, 0));
-        page.addView(modeRow(Drawings.CONTROLLER, "Modo mando", "Este teléfono como control.",
+        page.addView(modeRow(Drawings.CONTROLLER, "Modo mando", "Este teléfono como control, por cable o wifi.",
                 MainActivity.MODE_CONTROLLER));
         page.addView(divider(), margins(lineParams(), 70, 0, 0, 0));
         page.addView(modeRow(Drawings.EXTENDED, "Pantalla extendida", "Apps del principal en esta pantalla.",
                 MainActivity.MODE_EXTENDED));
+        page.addView(divider(), margins(lineParams(), 70, 0, 0, 0));
+        // Without debugging or the server: neither dims it. Below Android 9 it cannot work at all.
+        boolean bluetooth = Build.VERSION.SDK_INT >= BluetoothPad.MIN_SDK;
+        View bluetoothRow = modeRow(Drawings.BLUETOOTH, "Mando Bluetooth", bluetooth
+                ? "Para jugar entre varios, sin cable ni depuración." : "Necesita Android 9 o más reciente.",
+                MainActivity.MODE_BLUETOOTH);
+        modeRows.remove(bluetoothRow);
+        bluetoothRow.setAlpha(bluetooth ? 1f : 0.45f);
+        page.addView(bluetoothRow);
         page.addView(divider(), lineParams());
 
         page.addView(heading("Controles"));
@@ -196,8 +208,7 @@ final class HomeScreen {
         page.addView(divider(), lineParams());
         page.addView(layoutRow);
         page.addView(divider(), lineParams());
-        page.addView(choiceRow("Mando", new String[]{"Switch", "PSP", "N64", "PS1/PS2"},
-                new int[]{PadLayout.STYLE_SWITCH, PadLayout.STYLE_PSP, PadLayout.STYLE_N64, PadLayout.STYLE_PS},
+        page.addView(pickerRow("Mando", PadEditor.CONTROLLER_NAMES, PadEditor.CONTROLLER_STYLES,
                 MainActivity.PREF_CONTROLLER_STYLE, MainActivity.controllerStyle(prefs)));
         page.addView(divider(), lineParams());
         page.addView(vibrateRow);
@@ -707,6 +718,53 @@ final class HomeScreen {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END));
         row.addView(scroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         select(options, selected, title);
+        return row;
+    }
+
+    /** A setting whose value opens a list to pick from: «Mando   Switch ›». */
+    private View pickerRow(final String title, final String[] labels, final int[] values, final String pref,
+                           int current) {
+        LinearLayout row = settingRow();
+        row.addView(text(title, 17, p.text, REGULAR),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        int index = 0;
+        for (int i = 0; i < values.length; i++) {
+            if (values[i] == current) {
+                index = i;
+            }
+        }
+        final int[] chosen = {index};
+        final TextView value = text(labels[index], 17, p.text, SEMIBOLD);
+        row.addView(value);
+        ImageView chevron = new ImageView(activity);
+        chevron.setImageDrawable(Drawings.chevron(p.accent, 2.2f * density, dp(9), dp(15)));
+        chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(dp(10), dp(16));
+        cp.leftMargin = dp(10);
+        cp.rightMargin = dp(6);
+        row.addView(chevron, cp);
+        row.setContentDescription(title + ": " + labels[index]);
+        final LinearLayout clickable = row;
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                new AlertDialog.Builder(activity, p.dark
+                        ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                        .setTitle(title)
+                        .setSingleChoiceItems(labels, chosen[0], new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface dialog, int which) {
+                                dialog.dismiss();
+                                chosen[0] = which;
+                                prefs.edit().putInt(pref, values[which]).apply();
+                                value.setText(labels[which]);
+                                clickable.setContentDescription(title + ": " + labels[which]);
+                            }
+                        })
+                        .show();
+            }
+        });
         return row;
     }
 

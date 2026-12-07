@@ -21,12 +21,14 @@ public final class LayoutChecks {
 
     public static void run(Check c) {
         for (int style : new int[]{PadLayout.STYLE_SWITCH, PadLayout.STYLE_PSP, PadLayout.STYLE_N64,
-                PadLayout.STYLE_PS}) {
+                PadLayout.STYLE_PS, PadLayout.STYLE_3DS_PAD, PadLayout.STYLE_DS_PAD, PadLayout.STYLE_GB,
+                PadLayout.STYLE_GBA}) {
             for (int[] sc : SCREENS) {
                 apart(c, PadLayout.compute(sc[0], sc[1], style), sc);
             }
         }
         labelsAndOutputs(c);
+        nintendoPads(c);
         n64(c);
         custom(c);
         moved(c);
@@ -43,7 +45,7 @@ public final class LayoutChecks {
         if (l.hasCStick) {
             circles.add(new float[]{l.cStickX, l.cStickY, l.cStickR});
         }
-        for (int k = 0; k < 4; k++) {
+        for (int k = 0; l.hasFace && k < 4; k++) {
             circles.add(new float[]{l.faceCx[k], l.faceCy[k], l.faceR});
         }
         List<PadLayout.Box> boxes = new ArrayList<PadLayout.Box>();
@@ -133,6 +135,44 @@ public final class LayoutChecks {
         each &= t.getButtons() == HidGamepad.BUTTON_A;
         t.cancel();
         c.check(each, "PS1/PS2: cada botón y ✕ mandan lo suyo");
+    }
+
+    private static void nintendoPads(Check c) {
+        PadLayout three = PadLayout.compute(1920, 1080, PadLayout.STYLE_3DS_PAD);
+        c.check(labels(three).equals("L ZL ZR R SELECT START HOME") && three.hasStick && three.hasCStick
+                        && three.faceKind == PadLayout.FACE_NINTENDO && three.videoWidth == 0
+                        && three.cStickR < three.stickR && PadLayout.hasSmallCStick(three.style),
+                "3DS como mando: Circle Pad, C-Stick chico y sin pantalla de abajo: " + labels(three));
+        PadLayout ds = PadLayout.compute(1920, 1080, PadLayout.STYLE_DS_PAD);
+        PadLayout dsEmu = PadLayout.compute(1920, 1080, PadLayout.STYLE_DS);
+        c.check(labels(ds).equals("L R SELECT START") && !ds.hasStick && !ds.hasCStick && ds.videoWidth == 0
+                && ds.dpadR > dsEmu.dpadR, "DS como mando: cruceta más grande que en el modo emulador");
+
+        PadLayout gb = PadLayout.compute(1920, 1080, PadLayout.STYLE_GB);
+        PadLayout gba = PadLayout.compute(1920, 1080, PadLayout.STYLE_GBA);
+        c.check(labels(gb).equals("SELECT START A B") && !gb.hasFace && !gb.hasStick && !gb.hasCStick,
+                "Game Boy: cruceta, A, B, SELECT y START: " + labels(gb));
+        c.check(labels(gba).equals("L R SELECT START A B") && !gba.hasFace, "GBA: además L y R: " + labels(gba));
+        boolean noFace = true;
+        for (PadLayout.Part part : gb.parts) {
+            noFace &= !part.id.equals(PadLayout.FACE);
+        }
+        c.check(noFace, "Game Boy: sin rombo que mover");
+        PadLayout.Box a = gb.buttons.get(2);
+        PadLayout.Box b = gb.buttons.get(3);
+        c.check(a.round && b.round && a.centerX() > b.centerX() && a.centerY() < b.centerY(),
+                "Game Boy: A arriba a la derecha y B abajo a la izquierda");
+        PadTouchTracker t = tracker();
+        t.setLayout(gb);
+        t.down(1, a.centerX(), a.centerY());
+        t.down(2, b.centerX(), b.centerY());
+        t.down(3, gb.dpadX - 0.7f * gb.dpadR, gb.dpadY);
+        c.check(t.getButtons() == (HidGamepad.BUTTON_A | HidGamepad.BUTTON_B) && t.getHat() == HidGamepad.HAT_LEFT,
+                "Game Boy: A, B y la cruceta, por letra");
+        t.cancel();
+        t.down(4, gb.faceX, gb.faceY);
+        c.check(t.getButtons() == 0 && t.getHat() == HidGamepad.HAT_CENTER, "Game Boy: el centro no aprieta nada");
+        t.cancel();
     }
 
     private static void n64(Check c) {
@@ -256,6 +296,14 @@ public final class LayoutChecks {
                     return "PS1/PS2";
                 case PadLayout.STYLE_SWITCH:
                     return "Switch";
+                case PadLayout.STYLE_3DS_PAD:
+                    return "3DS";
+                case PadLayout.STYLE_DS_PAD:
+                    return "DS";
+                case PadLayout.STYLE_GB:
+                    return "GB";
+                case PadLayout.STYLE_GBA:
+                    return "GBA";
                 default:
                     return "3DS/DS";
             }

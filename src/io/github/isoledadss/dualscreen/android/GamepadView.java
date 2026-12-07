@@ -475,9 +475,9 @@ final class GamepadView extends View implements PadTouchTracker.Sink {
             boolean touched = tracker.isCStickActive();
             drawStick(c, l.cStickX, l.cStickY, l.cStickR, touched ? tracker.getRightX() : physicalRx,
                     touched ? tracker.getRightY() : physicalRy, touched || physicalRx != 0f || physicalRy != 0f,
-                    l.style == PadLayout.STYLE_3DS ? "C" : null);
+                    PadLayout.hasSmallCStick(l.style) ? "C" : null);
         }
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; l.hasFace && i < 4; i++) {
             boolean on = (buttons & l.faceMasks[i]) != 0;
             c.drawCircle(l.faceCx[i], l.faceCy[i], l.faceR, on ? pressed : fill);
             c.drawCircle(l.faceCx[i], l.faceCy[i], l.faceR, stroke);

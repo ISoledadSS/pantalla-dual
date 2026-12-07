@@ -114,15 +114,34 @@ public final class SelfTest {
         check(apps.get(apps.size() - 1).system, "apps del sistema al final");
     }
 
-    /** Walks the report descriptor like a HID parser and checks what the kernel will see. */
+    /** Walks the report descriptors like a HID parser and checks what the kernel will see. */
     private static void testHidGamepad() {
-        byte[] d = HidGamepad.reportDescriptor();
+        checkDescriptor(HidGamepad.reportDescriptor(), 0, "descriptor HID");
+        byte[] bt = HidGamepad.bluetoothDescriptor();
+        checkDescriptor(bt, HidGamepad.BLUETOOTH_REPORT_ID, "descriptor Bluetooth");
+        byte[] usb = HidGamepad.reportDescriptor();
+        boolean same = bt.length == usb.length + 2;
+        for (int k = 0, j = 0; same && k < bt.length; k++) {
+            if (k == 6 || k == 7) {
+                continue; // the Report ID item
+            }
+            same = bt[k] == usb[j++];
+        }
+        check(same, "descriptor Bluetooth: el mismo mando más el Report ID");
+        check(bt.length <= 2048, "descriptor Bluetooth: cabe en el registro SDP (2048 bytes)");
+        checkReports();
+    }
+
+    /** {@code reportId} 0: the descriptor must not declare one. */
+    private static void checkDescriptor(byte[] d, int reportId, String label) {
         int reportSize = 0;
         int reportCount = 0;
         int inputBits = 0;
         int inputs = 0;
         int depth = 0;
         int i = 0;
+        int declaredId = 0;
+        boolean idBeforeInputs = true;
         boolean unsignedMax = false;
         while (i < d.length) {
             int prefix = d[i] & 0xff;
@@ -145,6 +164,9 @@ public final class SelfTest {
                 reportCount = (int) value;
             } else if (type == 1 && tag == 2 && size == 4 && value == 65535) {
                 unsignedMax = true;
+            } else if (type == 1 && tag == 8) {
+                declaredId = (int) value;
+                idBeforeInputs &= inputs == 0;
             } else if (type == 0 && tag == 8) {
                 inputBits += reportSize * reportCount;
                 inputs++;
@@ -155,13 +177,17 @@ public final class SelfTest {
             }
             i += 1 + size;
         }
-        check(i == d.length, "descriptor HID: ítems completos");
-        check(depth == 0, "descriptor HID: colecciones balanceadas");
-        check(inputs == 4, "descriptor HID: ejes, botones, cruceta y relleno");
+        check(i == d.length, label + ": ítems completos");
+        check(depth == 0, label + ": colecciones balanceadas");
+        check(inputs == 4, label + ": ejes, botones, cruceta y relleno");
         check(inputBits == HidGamepad.REPORT_SIZE * 8,
-                "descriptor HID: " + inputBits + " bits = reporte de " + HidGamepad.REPORT_SIZE + " bytes");
-        check(unsignedMax, "descriptor HID: máximo 65535 en 4 bytes (en 2 se leería -1)");
+                label + ": " + inputBits + " bits = reporte de " + HidGamepad.REPORT_SIZE + " bytes");
+        check(unsignedMax, label + ": máximo 65535 en 4 bytes (en 2 se leería -1)");
+        check(declaredId == reportId && idBeforeInputs,
+                label + (reportId == 0 ? ": sin Report ID" : ": Report ID " + reportId + " antes de las entradas"));
+    }
 
+    private static void checkReports() {
         byte[] n = HidGamepad.neutralReport();
         check(n.length == HidGamepad.REPORT_SIZE, "reporte de 11 bytes");
         boolean centered = true;

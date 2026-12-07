@@ -9,6 +9,7 @@ La ayuda de Pantalla Dual vive aquí, no dentro de la app. El principal es el te
 - [Qué hace cada modo](#qué-hace-cada-modo)
 - [Cómo configuro Azahar y melonDS](#cómo-configuro-azahar-y-melonds)
 - [Cómo uso el modo mando](#cómo-uso-el-modo-mando)
+- [Cómo juego entre varios](#cómo-juego-entre-varios)
 - [Cómo muevo los controles](#cómo-muevo-los-controles)
 - [Puedo usar un mando físico](#puedo-usar-un-mando-físico)
 - [Cómo salgo](#cómo-salgo)
@@ -24,6 +25,7 @@ La ayuda de Pantalla Dual vive aquí, no dentro de la app. El principal es el te
 - Secundario: Android 7 o superior, con Pantalla Dual.
 - Por cable: entre teléfonos recientes basta un cable USB-C a USB-C. Si alguno es más viejo, pon un adaptador OTG en el secundario y usa un cable que transmita datos.
 - Sin cable: el principal necesita Android 11 o superior (depuración inalámbrica) y los dos deben estar en el mismo wifi.
+- Mando Bluetooth: cada teléfono que lo use necesita Android 9 o superior y Pantalla Dual. El principal no necesita la app ni la depuración.
 
 ## Cómo activo la depuración en el principal
 
@@ -64,6 +66,7 @@ Esa conexión no va cifrada: úsala solo en redes tuyas, con contraseña. «Deja
 
 - Modo emulador: el secundario se pone horizontal y hace de pantalla de abajo de un emulador de doble pantalla, con controles alrededor (o con el mando conectado al secundario).
 - Modo mando: todo el secundario es un mando del principal, sin video, para cualquier emulador o juego que acepte mandos.
+- Mando Bluetooth: lo mismo, pero el teléfono se conecta como un mando Bluetooth, sin depuración. Sirve para jugar entre varios: cada teléfono es un jugador.
 - Pantalla extendida: el secundario muestra una pantalla virtual del principal, en vertical, para abrir ahí cualquier app. Con ··· y luego Apps eliges qué abrir.
 
 ## Cómo configuro Azahar y melonDS
@@ -80,15 +83,28 @@ En Pantalla Dual, «Emulador» cambia los controles en pantalla: 3DS (con Circle
 
 ## Cómo uso el modo mando
 
-En «Mando», elige el diseño de la consola que vas a emular: Switch, PSP, N64 o PS1/PS2. El principal ve un control llamado «Pantalla Dual control virtual». En cada emulador abre su configuración de controles, elige ese control si pregunta cuál, y revisa o asigna cada botón tocándolo en el secundario. El nombre no cambia, así que la asignación queda guardada para la próxima vez.
+En «Mando», elige el diseño de la consola que vas a emular: 3DS, DS, Switch, N64, Game Boy Advance, Game Boy y Game Boy Color, PS1 y PS2, o PSP. El principal ve un control llamado «Pantalla Dual control virtual». En cada emulador abre su configuración de controles, elige ese control si pregunta cuál, y revisa o asigna cada botón tocándolo en el secundario. El nombre no cambia, así que la asignación queda guardada para la próxima vez.
 
 Cada diseño ya manda lo que su emulador suele esperar:
 
-- Switch: las letras de Nintendo (A a la derecha, B abajo, X arriba, Y a la izquierda); − y + son SELECT y START.
+- 3DS, DS, Switch, Game Boy y Game Boy Advance: por letra, como las consolas de Nintendo. La A de la pantalla manda A esté donde esté (en el rombo, A va a la derecha, B abajo, X arriba e Y a la izquierda); en Switch, − y + son SELECT y START.
 - PS1/PS2 y PSP: ✕, ○, □ y △ llegan como los botones de abajo, derecha, izquierda y arriba de un mando de Android, que es como los leen PPSSPP, DuckStation y NetherSX2.
 - N64: los botones C mueven el stick derecho, que es como RetroArch y Mupen64Plus FZ los asignan; Z llega como L2.
 
 Por wifi, el secundario manda señales cortas cada 40 ms para que el wifi del principal no se duerma entre botón y botón. Gasta un poco más de batería.
+
+## Cómo juego entre varios
+
+Con el mando Bluetooth: cada amigo instala Pantalla Dual en su teléfono (Android 9 o superior) y su teléfono se vuelve un mando más del principal. No hace falta cable ni depuración, y el principal no necesita la app.
+
+1. En el teléfono que hará de mando, elige el diseño en «Mando» (en Controles) y toca «Mando Bluetooth». Si el Bluetooth está apagado, la app pide encenderlo.
+2. La primera vez, la app pide que el teléfono sea visible por dos minutos: acepta. En la pantalla aparece su nombre Bluetooth.
+3. En el principal, abre los ajustes de Bluetooth, busca ese nombre y vincúlalo. Acepta el código en los dos teléfonos. Si el aviso pregunta por contactos o mensajes, no hace falta permitirlo.
+4. Listo: el principal lo ve como un mando con el nombre de ese teléfono. En los emuladores que aceptan varios jugadores (RetroArch, por ejemplo), elige en la configuración de cada jugador cuál es su mando.
+
+Las siguientes veces basta con tocar «Mando Bluetooth»: se reconecta solo. Si se corta, toca cualquier control para reconectar, o ··· y luego «Elegir teléfono». El secundario, en el modo mando por cable o wifi, puede ser otro jugador al mismo tiempo.
+
+La app tiene que quedarse en pantalla: si sales de ella, Android suelta el mando y el principal lo pierde hasta que vuelvas. Algunos fabricantes quitan de sus teléfonos la función que lo hace posible; ahí la app lo avisa.
 
 ## Cómo muevo los controles
 
@@ -125,12 +141,16 @@ Por cable hay menos retraso que por wifi. Sin cable ayuda:
 - «No veo al principal en la red»: enciende su depuración inalámbrica y revisa que los dos estén en el mismo wifi.
 - «El teléfono principal no reconoce a este»: el principal olvidó el emparejamiento; toca otra vez «Emparejar con código».
 - «Se perdió la conexión»: se cortó el cable o el wifi.
+- «Este teléfono no puede ser mando Bluetooth»: tiene Android 8 o anterior, o su fabricante quitó el perfil HID Device. Ese teléfono puede usar el modo mando por cable o wifi.
+- «Otra app usa el Bluetooth como mando o teclado»: Android deja que solo una app a la vez lo haga. Ciérrala y vuelve a intentar.
+- «Falta vincularlo»: el principal todavía no lo vincula; sigue los pasos de «Cómo juego entre varios».
 
 ## Qué no funciona
 
 - Apps con protección de captura (bancos, Netflix) se ven en negro en el secundario.
 - No hay audio en el secundario: el sonido sale del principal.
-- Nada va por Bluetooth: el video no cabe en su ancho de banda.
+- Por Bluetooth solo va el mando: el video no cabe en su ancho de banda.
+- El mando Bluetooth necesita Android 9 o superior; el Moto Z2 Play, con Android 8, no puede.
 
 ## Cómo se actualiza
 
@@ -147,4 +167,5 @@ Una versión de prueba, firmada con otra llave, no se puede actualizar así: des
 - Con la depuración inalámbrica todo va cifrado y solo entra el teléfono emparejado; la llave vive en el Keystore del secundario y no sale de ahí. Aun así, enciéndela solo en redes tuyas y apágala cuando no la uses. Si el principal muestra un aviso de depuración o de vinculación que no esperabas, recházalo.
 - «Preparar el principal por cable» deja la depuración abierta por la red, sin cifrar, hasta reiniciar el principal o tocar «Dejar de escuchar por red». Nadie lo controla sin una llave autorizada, pero alguien en la misma red podría ver la imagen.
 - Internet se usa para descargar una vez el servidor de scrcpy, que se verifica con su huella SHA-256, y para las actualizaciones: la app lee un archivo de texto de las versiones publicadas en GitHub y solo instala un APK con el tamaño y el SHA-256 que ese archivo anuncia, firmado con la misma llave que la app instalada; Android vuelve a comprobar la llave y pide confirmar. GitHub ve tu dirección IP, como en cualquier descarga. Entre los teléfonos, todo va por el cable o por la red local.
+- El mando Bluetooth no le da a nadie acceso al principal más allá de los botones. Se vincula confirmando un código en los dos teléfonos, y el teléfono solo se vuelve visible cuando lo pides, por dos minutos. Para quitarlo, desvincúlalo en cualquiera de los dos.
 - Lo ideal es que el secundario sea un teléfono dedicado: si ya no recibe parches de seguridad, mejor que no sea tu teléfono de todos los días.

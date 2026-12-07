@@ -2,7 +2,7 @@
 
 [![Compilar y probar](https://github.com/ISoledadSS/pantalla-dual/actions/workflows/build.yml/badge.svg)](https://github.com/ISoledadSS/pantalla-dual/actions/workflows/build.yml)
 
-Convierte un teléfono Android viejo en la segunda pantalla de otro, o en su mando, por cable USB o por wifi. Pensada para emuladores de doble pantalla (Azahar para 3DS, melonDS con doble pantalla para DS), con controles físicos virtuales en la pantalla de abajo o con el mando que tenga conectado (como el Moto Gamepad), como mando completo para cualquier emulador o juego, y también como pantalla extendida para cualquier app.
+Convierte un teléfono Android viejo en la segunda pantalla de otro, o en su mando, por cable USB o por wifi. Pensada para emuladores de doble pantalla (Azahar para 3DS, melonDS con doble pantalla para DS), con controles físicos virtuales en la pantalla de abajo o con el mando que tenga conectado (como el Moto Gamepad), como mando completo para cualquier emulador o juego, y también como pantalla extendida para cualquier app. Con Android 9 o superior, cualquier teléfono con la app se vuelve además un mando Bluetooth de la principal, sin cable ni depuración: uno por jugador, para jugar entre varios.
 
 ## Ayuda
 
@@ -16,6 +16,7 @@ Los APK firmados están en [Releases](https://github.com/ISoledadSS/pantalla-dua
 
 - Principal: el teléfono donde corren las apps y los emuladores. Android 10 o superior. No necesita esta app, solo la depuración USB activada.
 - Secundaria: el teléfono con esta app. Android 7 o superior, con USB OTG y decodificador H.264 por hardware (todos los razonables lo tienen).
+- Mando Bluetooth: cualquier teléfono con esta app y Android 9 o superior. La principal solo lo vincula por Bluetooth: para eso no necesita la app ni la depuración.
 
 En términos USB los papeles van al revés de lo que sugiere el nombre: la secundaria es el anfitrión (host) del bus y habla ADB, y la principal es el dispositivo. Entre teléfonos recientes basta un cable USB-C a USB-C: los dos puertos pueden cambiar de papel (USB Power Delivery), y en la secundaria se elige en Ajustes, Dispositivos conectados, USB, «USB controlado por: Este dispositivo». Si esa opción no aparece, como en teléfonos más viejos, el adaptador OTG en la secundaria fuerza el papel de anfitrión.
 
@@ -24,12 +25,14 @@ En términos USB los papeles van al revés de lo que sugiere el nombre: la secun
 1. La secundaria abre la interfaz de depuración USB de la principal (o, sin cable, un socket TCP hacia ella) y habla ADB directamente, sin computadora. La llave RSA de autorización vive en el Android Keystore de la secundaria y no sale de ahí.
 2. Copia a la principal el servidor oficial de scrcpy 5.0.1 (Apache 2.0, Genymobile). La app lo descarga una sola vez desde GitHub y solo lo acepta si su SHA-256 coincide con el publicado por scrcpy (`764eb6f7...c536`).
 3. El servidor crea una pantalla virtual en la principal. Las apps corren en la principal; la secundaria recibe video H.264, lo decodifica por hardware y devuelve los toques. En el modo mando no hay pantalla virtual ni video: solo el mando HID (ver «Controles»).
+4. El mando Bluetooth no usa nada de lo anterior: ni ADB ni servidor. El teléfono se presenta por Bluetooth como un mando cualquiera (ver «Mando Bluetooth»).
 
 ## Modos
 
 - Pantalla extendida: vertical, con el teclado de la principal en la segunda pantalla y un menú para abrir apps ahí.
 - Modo emulador: horizontal y sin barras del sistema, para que el emulador mande ahí la pantalla de abajo. En Azahar: Ajustes, Diseño, «Single Screen» como diseño horizontal y «Bottom Screen» para la pantalla secundaria. En el fork de melonDS: «Internal: Top, External: Bottom».
 - Modo mando: la secundaria entera es un mando para la principal, sin video, con cualquier emulador o juego que acepte mandos. Sirve también con el Moto Gamepad puesto: la secundaria y su mando se vuelven un control inalámbrico de la principal.
+- Mando Bluetooth: lo mismo, pero como mando Bluetooth, sin depuración ni servidor. Cada teléfono que lo usa es un jugador más; la secundaria en el modo mando puede ser otro al mismo tiempo.
 
 ## Sin cable
 
@@ -79,18 +82,22 @@ Con «Controles en pantalla» activado, el modo emulador pone la pantalla de aba
 - 3DS: L, ZL, Circle Pad y cruceta a la izquierda; ZR, R, ABXY y C-Stick a la derecha; SELECT, menú y START debajo.
 - DS: L y una cruceta más grande a la izquierda; R y ABXY a la derecha; SELECT, menú y START debajo.
 
-El modo mando usa toda la pantalla, y «Mando» elige de qué consola. Cada diseño pone los controles sobre el arco que recorre cada pulgar, con el menú al centro del borde de arriba:
+El modo mando y el mando Bluetooth usan toda la pantalla, y «Mando» elige de qué consola. Los diseños de sticks ponen los controles sobre el arco que recorre cada pulgar, con el menú al centro del borde de arriba:
 
+- 3DS: Circle Pad arriba y cruceta más adentro; ABXY arriba y un C-Stick pequeño más adentro; L, ZL, ZR y R arriba; SELECT, HOME y START en medio.
+- DS: una cruceta grande y ABXY; L y R arriba; SELECT y START abajo.
 - Switch: stick izquierdo arriba y cruceta más adentro; ABXY arriba y stick derecho más adentro; L, ZL, ZR y R arriba; −, HOME y + en medio; L3 y R3 en las esquinas de abajo.
+- N64: stick arriba y cruceta más adentro; los cuatro botones C, B y una A grande a la derecha; L, Z y R arriba; START en medio.
+- Game Boy Advance: cruceta, A y B en diagonal como en la consola, L y R arriba, SELECT y START abajo.
+- Game Boy y Game Boy Color: lo mismo, sin L ni R.
 - PS1/PS2 (DualShock): cruceta arriba y stick izquierdo más adentro; △ ○ ✕ □ arriba y stick derecho más adentro; L1, L2, R2 y R1 arriba; SELECT, HOME y START; L3 y R3.
 - PSP: cruceta arriba y el stick debajo; △ ○ ✕ □; L y R; SELECT, HOME y START.
-- N64: stick arriba y cruceta más adentro; los cuatro botones C, B y una A grande a la derecha; L, Z y R arriba; START en medio.
 
 Si hay un mando físico conectado, sus botones también llegan a la principal y se iluminan en la pantalla; ahí su botón Home es HOME para la principal, y el menú se abre con ··· o con Atrás.
 
 ### Mover y ajustar
 
-«Mover y ajustar controles» abre el editor sin conectar nada: arriba los diseños, «−», «+», «Restablecer» y «Listo», y debajo la pantalla completa a escala, con las mismas proporciones, para que lo que se ve sea lo que queda. Un dedo arrastra un control; un segundo dedo cambia su tamaño, o «−» y «+» lo cambian de 10 % en 10 %. Durante una sesión, ··· y luego «Mover controles» abre el mismo editor encima, con la principal recibiendo el mando suelto mientras tanto.
+«Mover y ajustar controles» abre el editor sin conectar nada: arriba el diseño, que se elige de una lista, «−», «+», «Restablecer» y «Listo», y debajo la pantalla completa a escala, con las mismas proporciones, para que lo que se ve sea lo que queda. Un dedo arrastra un control; un segundo dedo cambia su tamaño, o «−» y «+» lo cambian de 10 % en 10 %. Durante una sesión, ··· y luego «Mover controles» abre el mismo editor encima, con la principal recibiendo el mando suelto mientras tanto.
 
 Cada control se guarda por diseño en las preferencias (`editado_<diseño>`) como su centro en fracciones del ancho y del alto de la pantalla y su escala frente al tamaño de fábrica (de 0.5 a 2), así que sirve en otra resolución. Al calcular el diseño, cada control va primero a su lugar de fábrica y luego al del usuario, siempre dentro de la pantalla; la pantalla de abajo no se mueve. Un control dibujado bajo el dedo gana el toque aunque esté encima de la pantalla de abajo; fuera de lo dibujado, la pantalla tiene prioridad sobre el margen con que los controles atrapan los dedos cercanos.
 
@@ -100,7 +107,7 @@ El dispositivo no declara vendor ni product id (0000:0000), así que Android apl
 
 Lo que manda cada botón sigue lo que cada familia de emuladores espera de fábrica; en cualquiera se puede reasignar después:
 
-- 3DS, DS y Switch, por letra: la A manda `BUTTON_A` esté donde esté. Es lo que espera el «Mapeo de Mando Automático» de Azahar con distribución Nintendo (A a la derecha): un toque en A y queda todo asignado.
+- 3DS, DS, Switch, Game Boy y Game Boy Advance, por letra: la A manda `BUTTON_A` esté donde esté. Es lo que espera el «Mapeo de Mando Automático» de Azahar con distribución Nintendo (A a la derecha): un toque en A y queda todo asignado.
 - PS1/PS2 y PSP, por posición, como PPSSPP, DuckStation y NetherSX2 leen un mando Android: ✕ manda `BUTTON_A`, ○ `BUTTON_B`, □ `BUTTON_X` y △ `BUTTON_Y`.
 - N64: A manda `BUTTON_A`, B `BUTTON_X` y Z `BUTTON_L2`, y los botones C empujan el stick derecho hasta el tope (dos a la vez, en diagonal), como los asignan RetroArch y Mupen64Plus FZ.
 
@@ -111,6 +118,18 @@ Cada dedo pertenece a la zona donde tocó primero: el que empieza en la pantalla
 Con un mando conectado a la secundaria (el Moto Gamepad, uno Bluetooth o uno USB), el modo emulador oculta los controles en pantalla, pone la pantalla de abajo en 4:3 a toda la altura (1440x1080 en una pantalla de 1920x1080) y manda los botones, sticks, gatillos y cruceta del mando a la principal por el mismo mando HID. La página de inicio dice qué mando detectó. Durante la sesión la app se queda con esos eventos, así que B no hace de Atrás ni A de toque en la secundaria. El botón Home o Modo, si Android lo entrega a la app, abre el menú; si el sistema lo usa para ir al inicio, al volver a Pantalla Dual la sesión sigue.
 
 El primer stick va a `AXIS_X/AXIS_Y` y el segundo a `AXIS_Z/AXIS_RZ` (o `AXIS_RX/AXIS_RY` si el mando no reporta Z). Los gatillos analógicos cuentan como L2 y R2 pasada la mitad. La zona muerta es la que declara el propio mando, con un mínimo de 8 %. Si además quedan controles en pantalla (un mando conectado a media sesión), los dos se combinan: botones sumados y, en cada eje, el valor más alejado del centro.
+
+## Mando Bluetooth
+
+Para jugar entre varios: cada teléfono con la app y Android 9 o superior se vuelve un mando Bluetooth de la principal, como uno de tienda. No hay depuración, ni servidor de scrcpy, ni cable. La principal no necesita la app: lo vincula desde sus ajustes de Bluetooth y lo ve como un mando más, con el nombre Bluetooth de ese teléfono, así que en cada emulador se asigna a un jugador.
+
+- Usa el perfil HID Device de Android (`BluetoothHidDevice`, Android 9) con el mismo reporte de 11 bytes que el mando por UHID. El descriptor solo agrega el Report ID 1: botones, ejes y cruceta son los mismos, y sirven los mismos diseños y la misma asignación.
+- La primera vez, la app pide al sistema dejar el teléfono visible dos minutos; la principal lo busca, lo vincula y los dos confirman el código. Si la principal no conecta el mando por su cuenta después de vincularlo, la app lo conecta desde su lado. Las siguientes veces se reconecta sola al anfitrión que recuerda el sistema (su «cable virtual»), sin guardar direcciones propias. Si se pierde la conexión, tocar un control la intenta otra vez, como al despertar un mando; ··· y luego «Elegir teléfono» conecta a mano con uno ya vinculado.
+- Android deja que una sola app a la vez actúe como mando o teclado Bluetooth, y solo mientras está en pantalla: si la app sale de la pantalla, el sistema la suelta y la principal ve que el mando se va; al volver, la app lo toma de nuevo y se reconecta. Por eso la pantalla no se apaga en este modo.
+- Sale como máximo un reporte cada 12 ms, siempre el estado más nuevo (los intermedios se descartan en lugar de hacer fila). El último se repite 60 ms después, porque un reporte perdido en el aire dejaría un botón apretado, y luego cada segundo mientras hay conexión: tras 5 segundos sin datos, la pila Bluetooth de Android pasa el enlace de un mando a un modo de ahorro (sniff) más lento, y el siguiente botón esperaría. Con «Estadísticas», la pantalla dice cuántos reportes salieron en el último segundo.
+- Lo que la principal mande al mando (reportes de salida, por ejemplo) no se lee: se responde y se descarta.
+- Algunos fabricantes quitan el perfil HID Device del sistema; ahí la app lo dice y este modo no está disponible.
+- `android.jar` de la API 23, contra el que compila `build.sh`, no trae esas clases de Android 9: se compila contra declaraciones suyas en `stubs/`, que no entran al APK, así que el teléfono usa las propias. Las firmas y constantes son las de la lista de la API pública de Android 9 (`api/current.txt` de AOSP, `android-9.0.0_r1`). La app no toca esas clases en versiones anteriores.
 
 ## Latencia
 
@@ -123,7 +142,7 @@ Hay dos caminos con retrasos distintos. Los botones van del toque al mando HID d
 - Muestra solo el cuadro decodificado más nuevo: si salen varios juntos (después de una pausa del wifi, por ejemplo), los anteriores se descartan sin mostrarse. Y lo entrega con la hora actual (`releaseOutputBuffer(índice, System.nanoTime())`): con las marcas de tiempo del propio video, que empiezan en cero, la pantalla las toma por inválidas y muestra cada cuadro en fila, uno por refresco, así que un retraso acumulado no se recupera mientras sigan llegando cuadros. Con la hora actual, si llega otro cuadro antes del siguiente refresco, se muestra ese y el anterior se descarta. Es lo que hace Moonlight en su modo de menor latencia.
 - Los hilos de video corren con la prioridad de la pantalla (`THREAD_PRIORITY_DISPLAY`).
 
-Con «Estadísticas» activado, la pantalla indica cuadros por segundo, cuánto tiempo pasa cada cuadro dentro del decodificador, el bitrate, los cuadros saltados, el decodificador y el modo de baja latencia que aceptó, y la ida y vuelta por la red de los mensajes de control (de la secundaria a la principal y de regreso, con el máximo del último segundo). Si el tiempo de decodificación es de varios cuadros enteros (33 ms o más a 60 fps), los cuadros se están acumulando en algún punto. En el modo mando solo aparece la ida y vuelta: la mitad, más o menos, es lo que tarda un botón en llegar, y un máximo alto delata las pausas del wifi.
+Con «Estadísticas» activado, la pantalla indica cuadros por segundo, cuánto tiempo pasa cada cuadro dentro del decodificador, el bitrate, los cuadros saltados, el decodificador y el modo de baja latencia que aceptó, y la ida y vuelta por la red de los mensajes de control (de la secundaria a la principal y de regreso, con el máximo del último segundo). Si el tiempo de decodificación es de varios cuadros enteros (33 ms o más a 60 fps), los cuadros se están acumulando en algún punto. En el modo mando solo aparece la ida y vuelta: la mitad, más o menos, es lo que tarda un botón en llegar, y un máximo alto delata las pausas del wifi. En el mando Bluetooth, los reportes enviados en el último segundo.
 
 ## Actualizaciones
 
@@ -144,7 +163,7 @@ sudo apt-get install aapt zipalign apksigner dalvik-exchange android-sdk-platfor
 ./build.sh
 ```
 
-`build.sh` llama a `tools/deps.sh`, que descarga Conscrypt de Maven Central y lo rechaza si su SHA-256 no es el escrito en el script.
+`build.sh` llama a `tools/deps.sh`, que descarga Conscrypt de Maven Central y lo rechaza si su SHA-256 no es el escrito en el script. Las clases de Android 9 del mando Bluetooth se compilan contra `stubs/` y `build.sh` falla si alguna de esas declaraciones terminara dentro del APK.
 
 Si no hay llave de publicación, `build.sh` crea una de prueba en `keystore/debug.jks`. La carpeta `keystore/` está en `.gitignore` y nunca debe subirse.
 
@@ -179,7 +198,7 @@ Para publicar desde GitHub, guarda en el entorno `release` del repositorio (Sett
 
 ## Pruebas
 
-`test/` contiene un adbd simulado que verifica la autorización RSA como lo hace adbd, la copia de archivos, el arranque de los dos servidores, el video, los mensajes de control y UHID, la lista de apps y la consulta de versión de la principal, también sobre un socket TCP como el modo sin cable, con sus servicios `tcpip:` y `usb:`, y dentro de TLS 1.3 como la depuración inalámbrica (con una llave emparejada, con una desconocida y sin identidad). Empareja contra un servidor en Java que sigue el protocolo de AOSP, con el código correcto y con uno equivocado, y compara los mensajes SPAKE2 y el cifrado del emparejamiento con vectores sacados de BoringSSL y AOSP. Además recorre el descriptor HID como un analizador, simula toques sobre la geometría de los tres diseños (que nada se encime ni se salga de la pantalla en varios tamaños), lee la salida de `ip -4 -o addr show`, interpreta respuestas mDNS, ordena las direcciones donde buscar a la principal, traduce un mando físico al reporte HID, valida `actualizacion.txt` (también lo que escribe `tools/actualizacion.sh`, y que rechace etiquetas, nombres, hashes y tamaños fuera de lugar) y lee las notas como las muestra la app. `tools/cruce_aosp/cruce_aosp.sh` hace la prueba contra el código real de AOSP y BoringSSL (ver «Sin cable»).
+`test/` contiene un adbd simulado que verifica la autorización RSA como lo hace adbd, la copia de archivos, el arranque de los dos servidores, el video, los mensajes de control y UHID, la lista de apps y la consulta de versión de la principal, también sobre un socket TCP como el modo sin cable, con sus servicios `tcpip:` y `usb:`, y dentro de TLS 1.3 como la depuración inalámbrica (con una llave emparejada, con una desconocida y sin identidad). Empareja contra un servidor en Java que sigue el protocolo de AOSP, con el código correcto y con uno equivocado, y compara los mensajes SPAKE2 y el cifrado del emparejamiento con vectores sacados de BoringSSL y AOSP. Además recorre los descriptores HID como un analizador (el de UHID y el de Bluetooth, que debe ser el mismo más su Report ID), simula toques sobre la geometría de todos los diseños (que nada se encime ni se salga de la pantalla en varios tamaños), lee la salida de `ip -4 -o addr show`, interpreta respuestas mDNS, ordena las direcciones donde buscar a la principal, traduce un mando físico al reporte HID, valida `actualizacion.txt` (también lo que escribe `tools/actualizacion.sh`, y que rechace etiquetas, nombres, hashes y tamaños fuera de lugar) y lee las notas como las muestra la app. `tools/cruce_aosp/cruce_aosp.sh` hace la prueba contra el código real de AOSP y BoringSSL (ver «Sin cable»).
 
 ```
 ./tools/deps.sh
@@ -198,6 +217,7 @@ java -cp build/jvm:$CP io.github.isoledadss.dualscreen.test.SelfTest
 - Preparada por cable, la principal acepta conexiones ADB en el puerto 5555 de todas sus redes, sin cifrar, hasta que se reinicie o se toque «Dejar de escuchar por red» (apagar la depuración USB también la cierra). Nadie la controla sin una llave autorizada: ante una llave nueva, la principal pide permiso en pantalla, y si no fuiste tú hay que rechazarlo. Pero quien esté en la misma red puede ver el video y los toques que viajan. Úsalo en el punto de acceso de la principal, con contraseña WPA2 o WPA3, y no en redes públicas. Escucha también en los datos móviles; casi todos los operadores bloquean conexiones entrantes, pero la defensa real es la llave.
 - El permiso de Internet se usa para descargar el servidor de scrcpy, verificado por SHA-256, para las actualizaciones y para la conexión sin cable, que no sale de la red local.
 - Las actualizaciones confían en lo mismo que una descarga a mano desde Releases: la cuenta de GitHub del proyecto y la llave de publicación. Quien controlara la cuenta podría publicar una versión firmada por el flujo `release.yml`, así que la cuenta necesita autenticación de dos factores (de preferencia con llave de seguridad o passkey). Lo que la app añade es que el usuario no tiene que comprobar el SHA-256 a mano, y que Android sigue pidiendo confirmación. «Buscar actualizaciones» apaga la revisión.
+- El mando Bluetooth no da ningún acceso a la principal más allá de sus botones. Se vincula con la confirmación de un código en los dos teléfonos; si el aviso de vinculación pregunta además por contactos o mensajes, no hace falta permitirlo, porque el mando no los usa. El teléfono se vuelve visible solo cuando lo pide la app (o «Hacer visible»), por dos minutos y con el permiso del sistema, y la app no busca dispositivos ni pide ubicación. Como el otro mando, actúa sobre la app que tenga el foco en la principal. Para quitarlo, basta desvincularlo en cualquiera de los dos teléfonos.
 - La secundaria ideal es un teléfono dedicado: si ya no recibe parches de seguridad, mejor que no sea tu teléfono de todos los días.
 
 ## Límites conocidos
@@ -208,7 +228,8 @@ java -cp build/jvm:$CP io.github.isoledadss.dualscreen.test.SelfTest
 - Sin cable hay más retraso que por cable, y depende de la señal.
 - La depuración inalámbrica no funciona mientras la principal comparte su punto de acceso; ahí queda «Preparar el principal por cable», que hay que repetir después de cada reinicio.
 - La conexión cifrada no se ha probado todavía en un Moto Z2 Play con Android 8: Conscrypt firmando con una llave del Keystore depende de cómo cada fabricante implementó el Keymaster.
-- Nada va por Bluetooth. El video no cabe: Bluetooth da unos pocos Mbps en el mejor caso y ADB no viaja por él. Un modo mando por Bluetooth sí sería posible, como un mando Bluetooth cualquiera y sin depuración, pero necesita `BluetoothHidDevice`, de Android 9, en la secundaria.
+- Por Bluetooth solo va el mando. El video no cabe: Bluetooth da unos pocos Mbps en el mejor caso y ADB no viaja por él.
+- El mando Bluetooth necesita Android 9 en el teléfono que lo usa (el Moto Z2 Play, con Android 8, no puede) y que el fabricante haya dejado el perfil HID Device. Se suelta si la app sale de la pantalla.
 
 ## Contribuir
 
