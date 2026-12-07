@@ -19,6 +19,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -74,6 +76,9 @@ final class HomeScreen {
 
         /** «Buscar actualizaciones» was turned on or off (already saved). */
         void onUpdatesChanged(boolean enabled);
+
+        /** Move and resize the on-screen controls. */
+        void onEditPad();
     }
 
     static final int NEUTRAL = 0;
@@ -176,7 +181,9 @@ final class HomeScreen {
         page.addView(gamepadRow);
         page.addView(gamepadDivider, lineParams());
         setGamepad(null);
-        final View layoutRow = layoutRow();
+        final View layoutRow = choiceRow("Emulador", new String[]{"3DS", "DS"},
+                new int[]{PadLayout.STYLE_3DS, PadLayout.STYLE_DS}, MainActivity.PREF_STYLE,
+                MainActivity.emulatorStyle(prefs));
         final View vibrateRow = checkRow("Vibrar al pulsar", null, MainActivity.PREF_VIBRATE, true, null);
         padDependent.add(layoutRow); // vibration also serves the controller mode
         page.addView(checkRow("Controles en pantalla", null, MainActivity.PREF_PAD, true,
@@ -189,8 +196,20 @@ final class HomeScreen {
         page.addView(divider(), lineParams());
         page.addView(layoutRow);
         page.addView(divider(), lineParams());
+        page.addView(choiceRow("Mando", new String[]{"Switch", "PSP", "N64", "PS1/PS2"},
+                new int[]{PadLayout.STYLE_SWITCH, PadLayout.STYLE_PSP, PadLayout.STYLE_N64, PadLayout.STYLE_PS},
+                MainActivity.PREF_CONTROLLER_STYLE, MainActivity.controllerStyle(prefs)));
+        page.addView(divider(), lineParams());
         page.addView(vibrateRow);
         page.addView(divider(), lineParams());
+        TextView edit = link("Mover y ajustar controles");
+        edit.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                actions.onEditPad();
+            }
+        });
+        page.addView(edit, margins(wrapWrap(), 0, 4, 0, 0));
         updatePadDependent(prefs.getBoolean(MainActivity.PREF_PAD, true));
 
         page.addView(heading("Avanzado"));
@@ -552,7 +571,7 @@ final class HomeScreen {
         return row;
     }
 
-    /** "Conexión": cable or wireless, as words like «Diseño». */
+    /** "Conexión": cable or wireless, as words like «Emulador». */
     private View connectionRow() {
         LinearLayout row = settingRow();
         row.setClickable(false);
@@ -649,32 +668,45 @@ final class HomeScreen {
         return row;
     }
 
-    /** "Diseño" with its two options as words; the chosen one is underlined. */
-    private View layoutRow() {
+    /**
+     * A setting with its options as words, the chosen one underlined: «Emulador: 3DS DS».
+     * The options scroll sideways if the row is too narrow for them.
+     */
+    private View choiceRow(final String title, String[] labels, final int[] values, final String pref, int current) {
         LinearLayout row = settingRow();
         row.setClickable(false);
         row.setBackground(null);
         row.setPadding(dp(2), dp(4), 0, dp(4));
-        row.addView(text("Diseño", 17, p.text, REGULAR),
-                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        String[] labels = {"3DS", "DS"};
-        final int[] styles = {PadLayout.STYLE_3DS, PadLayout.STYLE_DS};
+        row.addView(text(title, 17, p.text, REGULAR), new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout list = new LinearLayout(activity);
+        list.setOrientation(LinearLayout.HORIZONTAL);
+        list.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         final TextView[] options = new TextView[labels.length];
+        int selected = 0;
         for (int i = 0; i < labels.length; i++) {
             final int index = i;
             TextView option = option(labels[i]);
             option.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    prefs.edit().putInt(MainActivity.PREF_STYLE, styles[index]).apply();
-                    select(options, index, "Diseño");
+                    prefs.edit().putInt(pref, values[index]).apply();
+                    select(options, index, title);
                 }
             });
             options[i] = option;
-            row.addView(option);
+            list.addView(option);
+            if (values[i] == current) {
+                selected = i;
+            }
         }
-        int current = prefs.getInt(MainActivity.PREF_STYLE, PadLayout.STYLE_3DS);
-        select(options, current == PadLayout.STYLE_DS ? 1 : 0, "Diseño");
+        HorizontalScrollView scroll = new HorizontalScrollView(activity);
+        scroll.setHorizontalScrollBarEnabled(false);
+        scroll.setFillViewport(true);
+        scroll.addView(list, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END));
+        row.addView(scroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        select(options, selected, title);
         return row;
     }
 

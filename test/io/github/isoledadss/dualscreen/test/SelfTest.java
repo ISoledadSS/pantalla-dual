@@ -32,6 +32,7 @@ import io.github.isoledadss.dualscreen.adb.PairingClient;
 import io.github.isoledadss.dualscreen.adb.BulkTransport;
 import io.github.isoledadss.dualscreen.adb.SocketTransport;
 import io.github.isoledadss.dualscreen.pad.HidGamepad;
+import io.github.isoledadss.dualscreen.pad.LayoutChecks;
 import io.github.isoledadss.dualscreen.pad.PadLayout;
 import io.github.isoledadss.dualscreen.pad.PadTouchTracker;
 import io.github.isoledadss.dualscreen.pad.PhysicalPad;
@@ -70,6 +71,7 @@ public final class SelfTest {
         testWirelessDebugging();
         testUsb();
         UpdateChecks.run(SelfTest::check);
+        LayoutChecks.run(SelfTest::check);
         System.out.println("OK: " + checks + " comprobaciones");
     }
 
@@ -488,7 +490,7 @@ public final class SelfTest {
         for (PadLayout.Box b : l.buttons) {
             labels.append(b.label).append(' ');
         }
-        check(labels.toString().equals("L ZL ZR R SELECT START HOME L3 R3 "), "mando: botones " + labels);
+        check(labels.toString().equals("L ZL ZR R − + HOME L3 R3 "), "mando: botones " + labels);
 
         PadTouchTracker t = new PadTouchTracker(new PadTouchTracker.Sink() {
             @Override

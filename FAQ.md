@@ -9,6 +9,7 @@ La ayuda de Pantalla Dual vive aquí, no dentro de la app. El principal es el te
 - [Qué hace cada modo](#qué-hace-cada-modo)
 - [Cómo configuro Azahar y melonDS](#cómo-configuro-azahar-y-melonds)
 - [Cómo uso el modo mando](#cómo-uso-el-modo-mando)
+- [Cómo muevo los controles](#cómo-muevo-los-controles)
 - [Puedo usar un mando físico](#puedo-usar-un-mando-físico)
 - [Cómo salgo](#cómo-salgo)
 - [Cuánto retraso tiene](#cuánto-retraso-tiene)
@@ -75,15 +76,25 @@ Azahar (3DS):
 
 melonDS con doble pantalla (DS): elige «Internal: Top, External: Bottom», usa el diseño DS de los controles y asigna cada botón en su configuración de entrada.
 
-En Pantalla Dual, «Diseño» cambia los controles en pantalla: 3DS (con Circle Pad y C-Stick) o DS (cruceta y botones más grandes).
+En Pantalla Dual, «Emulador» cambia los controles en pantalla: 3DS (con Circle Pad y C-Stick) o DS (cruceta y botones más grandes).
 
 ## Cómo uso el modo mando
 
-El principal ve un control llamado «Pantalla Dual control virtual», con dos sticks, cruceta, A, B, X, Y, L, R, ZL, ZR, L3, R3, SELECT, START y HOME. En cada emulador abre su configuración de controles, elige ese control si pregunta cuál y asigna cada botón tocándolo en el secundario. El nombre no cambia, así que la asignación queda guardada para la próxima vez.
+En «Mando», elige el diseño de la consola que vas a emular: Switch, PSP, N64 o PS1/PS2. El principal ve un control llamado «Pantalla Dual control virtual». En cada emulador abre su configuración de controles, elige ese control si pregunta cuál, y revisa o asigna cada botón tocándolo en el secundario. El nombre no cambia, así que la asignación queda guardada para la próxima vez.
 
-Las letras siguen la distribución de Nintendo: A a la derecha, B abajo, X arriba, Y a la izquierda.
+Cada diseño ya manda lo que su emulador suele esperar:
+
+- Switch: las letras de Nintendo (A a la derecha, B abajo, X arriba, Y a la izquierda); − y + son SELECT y START.
+- PS1/PS2 y PSP: ✕, ○, □ y △ llegan como los botones de abajo, derecha, izquierda y arriba de un mando de Android, que es como los leen PPSSPP, DuckStation y NetherSX2.
+- N64: los botones C mueven el stick derecho, que es como RetroArch y Mupen64Plus FZ los asignan; Z llega como L2.
 
 Por wifi, el secundario manda señales cortas cada 40 ms para que el wifi del principal no se duerma entre botón y botón. Gasta un poco más de batería.
+
+## Cómo muevo los controles
+
+En la primera página, «Mover y ajustar controles». Arriba eliges el diseño; arrastra cada control con un dedo y, sin soltarlo, usa un segundo dedo para cambiar su tamaño (o «−» y «+» con el control elegido). «Restablecer» vuelve a como venía y «Listo» termina. Se guarda solo, por diseño.
+
+Durante una sesión, toca ··· y luego «Mover controles»: el mismo editor, para el diseño que estás usando.
 
 ## Puedo usar un mando físico
 

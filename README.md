@@ -74,16 +74,35 @@ El retraso por wifi depende de la red. El punto de acceso de la secundaria es me
 
 ## Controles
 
-Con «Controles en pantalla» activado, el modo emulador pone la pantalla de abajo en 4:3 al centro (1120x840 en una pantalla de 1920x1080) y los controles alrededor:
+Con «Controles en pantalla» activado, el modo emulador pone la pantalla de abajo en 4:3 al centro (1120x840 en una pantalla de 1920x1080) y los controles alrededor. «Emulador» elige el diseño:
 
-- Diseño 3DS: L, ZL, Circle Pad y cruceta a la izquierda; ZR, R, ABXY y C-Stick a la derecha; SELECT, menú y START debajo.
-- Diseño DS: L y una cruceta más grande a la izquierda; R y ABXY a la derecha; SELECT, menú y START debajo.
+- 3DS: L, ZL, Circle Pad y cruceta a la izquierda; ZR, R, ABXY y C-Stick a la derecha; SELECT, menú y START debajo.
+- DS: L y una cruceta más grande a la izquierda; R y ABXY a la derecha; SELECT, menú y START debajo.
 
-El modo mando usa toda la pantalla con un mando completo, ordenado como uno de Switch Pro o Xbox: stick izquierdo arriba y cruceta más adentro; ABXY arriba y stick derecho más adentro, cada par sobre el arco que recorre el pulgar; L, ZL, ZR y R en el borde de arriba, con el menú al centro; SELECT, HOME y START en medio; L3 y R3 en las esquinas de abajo. Si hay un mando físico conectado, sus botones también llegan a la principal y se iluminan en la pantalla; ahí su botón Home es HOME para la principal, y el menú se abre con ··· o con Atrás.
+El modo mando usa toda la pantalla, y «Mando» elige de qué consola. Cada diseño pone los controles sobre el arco que recorre cada pulgar, con el menú al centro del borde de arriba:
+
+- Switch: stick izquierdo arriba y cruceta más adentro; ABXY arriba y stick derecho más adentro; L, ZL, ZR y R arriba; −, HOME y + en medio; L3 y R3 en las esquinas de abajo.
+- PS1/PS2 (DualShock): cruceta arriba y stick izquierdo más adentro; △ ○ ✕ □ arriba y stick derecho más adentro; L1, L2, R2 y R1 arriba; SELECT, HOME y START; L3 y R3.
+- PSP: cruceta arriba y el stick debajo; △ ○ ✕ □; L y R; SELECT, HOME y START.
+- N64: stick arriba y cruceta más adentro; los cuatro botones C, B y una A grande a la derecha; L, Z y R arriba; START en medio.
+
+Si hay un mando físico conectado, sus botones también llegan a la principal y se iluminan en la pantalla; ahí su botón Home es HOME para la principal, y el menú se abre con ··· o con Atrás.
+
+### Mover y ajustar
+
+«Mover y ajustar controles» abre el editor sin conectar nada: arriba los diseños, «−», «+», «Restablecer» y «Listo», y debajo la pantalla completa a escala, con las mismas proporciones, para que lo que se ve sea lo que queda. Un dedo arrastra un control; un segundo dedo cambia su tamaño, o «−» y «+» lo cambian de 10 % en 10 %. Durante una sesión, ··· y luego «Mover controles» abre el mismo editor encima, con la principal recibiendo el mando suelto mientras tanto.
+
+Cada control se guarda por diseño en las preferencias (`editado_<diseño>`) como su centro en fracciones del ancho y del alto de la pantalla y su escala frente al tamaño de fábrica (de 0.5 a 2), así que sirve en otra resolución. Al calcular el diseño, cada control va primero a su lugar de fábrica y luego al del usuario, siempre dentro de la pantalla; la pantalla de abajo no se mueve. Un control dibujado bajo el dedo gana el toque aunque esté encima de la pantalla de abajo; fuera de lo dibujado, la pantalla tiene prioridad sobre el margen con que los controles atrapan los dedos cercanos.
 
 La principal no recibe toques simulados sino un mando HID real: la app arranca un segundo servidor scrcpy, solo de control y ligado a la pantalla principal, y crea un dispositivo en `/dev/uhid`. Va en un servidor aparte porque en Android 15 o superior scrcpy asocia sus dispositivos HID a la pantalla que sirve; asociado a la pantalla virtual, los botones irían a la ventana de la pantalla de abajo, que no acepta foco, y Android los descartaría.
 
-El dispositivo no declara vendor ni product id (0000:0000), así que Android aplica `Generic.kl`: A, B, X, Y, L1, R1, L2, R2, SELECT, START, MODE (HOME), THUMBL (L3) y THUMBR (R3) llegan como `KEYCODE_BUTTON_*`; el Circle Pad o stick izquierdo como `AXIS_X/AXIS_Y`, el C-Stick o stick derecho como `AXIS_Z/AXIS_RZ` y la cruceta como `AXIS_HAT_X/AXIS_HAT_Y`. Es lo que espera el «Mapeo de Mando Automático» de Azahar con distribución Nintendo (A a la derecha): un toque en A y queda todo asignado. En melonDS cada botón se asigna en su configuración de entrada.
+El dispositivo no declara vendor ni product id (0000:0000), así que Android aplica `Generic.kl`: A, B, X, Y, L1, R1, L2, R2, SELECT, START, MODE (HOME), THUMBL (L3) y THUMBR (R3) llegan como `KEYCODE_BUTTON_*`; el Circle Pad o stick izquierdo como `AXIS_X/AXIS_Y`, el C-Stick o stick derecho como `AXIS_Z/AXIS_RZ` y la cruceta como `AXIS_HAT_X/AXIS_HAT_Y`.
+
+Lo que manda cada botón sigue lo que cada familia de emuladores espera de fábrica; en cualquiera se puede reasignar después:
+
+- 3DS, DS y Switch, por letra: la A manda `BUTTON_A` esté donde esté. Es lo que espera el «Mapeo de Mando Automático» de Azahar con distribución Nintendo (A a la derecha): un toque en A y queda todo asignado.
+- PS1/PS2 y PSP, por posición, como PPSSPP, DuckStation y NetherSX2 leen un mando Android: ✕ manda `BUTTON_A`, ○ `BUTTON_B`, □ `BUTTON_X` y △ `BUTTON_Y`.
+- N64: A manda `BUTTON_A`, B `BUTTON_X` y Z `BUTTON_L2`, y los botones C empujan el stick derecho hasta el tope (dos a la vez, en diagonal), como los asignan RetroArch y Mupen64Plus FZ.
 
 Cada dedo pertenece a la zona donde tocó primero: el que empieza en la pantalla de abajo sigue siendo un toque para el juego, y el que empieza en un control puede deslizarse (de L a ZL, por las direcciones de la cruceta, o entre dos botones del rombo para pulsar ambos).
 

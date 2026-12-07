@@ -14,6 +14,9 @@ import java.util.List;
  * and a finger that starts on the screen keeps touching the 3DS screen. Inside a zone the
  * finger can slide (D-pad directions, ABXY, L to ZL, ...). Two face buttons can be pressed with
  * one thumb by touching between them.
+ *
+ * A control drawn under the finger wins, even over the bottom screen (the user may have moved
+ * one there); then the bottom screen; then the control whose catch area reaches the finger.
  */
 public final class PadTouchTracker {
 
@@ -63,6 +66,8 @@ public final class PadTouchTracker {
     private long counter;
 
     private int buttons;
+    /** Buttons plus the C buttons' bits (PadLayout.RIGHT_*), to draw them pressed. */
+    private int pressed;
     private int hat;
     private float lx;
     private float ly;
@@ -153,8 +158,14 @@ public final class PadTouchTracker {
         recompute();
     }
 
+    /** The HID buttons (16 bits). */
     public int getButtons() {
         return buttons;
+    }
+
+    /** The buttons and the N64's C buttons (PadLayout.RIGHT_*), for drawing. */
+    public int getPressed() {
+        return pressed;
     }
 
     public int getHat() {
@@ -220,6 +231,10 @@ public final class PadTouchTracker {
 
     int zoneAt(float x, float y) {
         PadLayout l = layout;
+        int drawn = drawnZoneAt(l, x, y);
+        if (drawn != ZONE_NONE) {
+            return drawn;
+        }
         if (l.inVideo(x, y)) {
             return ZONE_VIDEO;
         }
@@ -247,8 +262,8 @@ public final class PadTouchTracker {
             zone = ZONE_DPAD;
         }
         if (l.hasCStick) {
-            // The small C-Stick catches from further out; the controller's right stick is full size.
-            float reach = l.style == PadLayout.STYLE_CONTROLLER ? STICK_REACH : CSTICK_REACH;
+            // The 3DS's small C-Stick catches from further out; a controller's right stick is full size.
+            float reach = l.style == PadLayout.STYLE_3DS ? CSTICK_REACH : STICK_REACH;
             d = distance(x, y, l.cStickX, l.cStickY) / (reach * l.cStickR);
             if (d <= 1f && d < best) {
                 best = d;
@@ -258,6 +273,40 @@ public final class PadTouchTracker {
         d = distance(x, y, l.faceX, l.faceY) / faceReach(l);
         if (d <= 1f && d < best) {
             zone = ZONE_FACE;
+        }
+        return zone;
+    }
+
+    /** The control drawn under the finger, if any: a button, the menu, or the nearest circle. */
+    private static int drawnZoneAt(PadLayout l, float x, float y) {
+        for (PadLayout.Box b : l.buttons) {
+            if (b.contains(x, y, 0f)) {
+                return ZONE_BUTTON;
+            }
+        }
+        if (l.menu.contains(x, y, 0f)) {
+            return ZONE_MENU;
+        }
+        int zone = ZONE_NONE;
+        float best = Float.MAX_VALUE;
+        float d;
+        if (l.hasStick && (d = distance(x, y, l.stickX, l.stickY) / l.stickR) <= 1f && d < best) {
+            best = d;
+            zone = ZONE_STICK;
+        }
+        if (l.hasCStick && (d = distance(x, y, l.cStickX, l.cStickY) / l.cStickR) <= 1f && d < best) {
+            best = d;
+            zone = ZONE_CSTICK;
+        }
+        if ((d = distance(x, y, l.dpadX, l.dpadY) / l.dpadR) <= 1f && d < best) {
+            best = d;
+            zone = ZONE_DPAD;
+        }
+        for (int i = 0; i < 4; i++) {
+            if ((d = distance(x, y, l.faceCx[i], l.faceCy[i]) / l.faceR) <= 1f && d < best) {
+                best = d;
+                zone = ZONE_FACE;
+            }
         }
         return zone;
     }
@@ -287,7 +336,8 @@ public final class PadTouchTracker {
                 }
             }
         }
-        buttons = newButtons;
+        pressed = newButtons;
+        buttons = newButtons & 0xffff;
 
         Pointer dpad = latest(ZONE_DPAD);
         hat = dpad == null || l == null ? HidGamepad.HAT_CENTER : hatAt(l, dpad.x, dpad.y);
@@ -301,6 +351,11 @@ public final class PadTouchTracker {
         v = c == null || l == null ? null : stickValue(l.cStickX, l.cStickY, l.cStickR, c.x, c.y);
         rx = v == null ? 0f : v[0];
         ry = v == null ? 0f : v[1];
+        if (v == null && (newButtons & ~0xffff) != 0) {
+            // The N64's C buttons: the right stick all the way, both ways if two are pressed.
+            rx = ((newButtons & PadLayout.RIGHT_RIGHT) != 0 ? 1f : 0f) - ((newButtons & PadLayout.RIGHT_LEFT) != 0 ? 1f : 0f);
+            ry = ((newButtons & PadLayout.RIGHT_DOWN) != 0 ? 1f : 0f) - ((newButtons & PadLayout.RIGHT_UP) != 0 ? 1f : 0f);
+        }
     }
 
     /** Buttons within reach of the finger; the nearest one if the finger is between them all. */
@@ -312,7 +367,7 @@ public final class PadTouchTracker {
         for (int i = 0; i < 4; i++) {
             float d = distance(x, y, l.faceCx[i], l.faceCy[i]);
             if (d <= hit) {
-                mask |= PadLayout.FACE_MASKS[i];
+                mask |= l.faceMasks[i];
             }
             if (d < nearestD) {
                 nearestD = d;
@@ -320,7 +375,7 @@ public final class PadTouchTracker {
             }
         }
         if (mask == 0 && distance(x, y, l.faceX, l.faceY) <= faceReach(l) * 1.25f) {
-            mask = PadLayout.FACE_MASKS[nearest];
+            mask = l.faceMasks[nearest];
         }
         return mask;
     }

@@ -75,6 +75,7 @@ import io.github.isoledadss.dualscreen.adb.MdnsBrowser;
 import io.github.isoledadss.dualscreen.adb.AdbTransport;
 import io.github.isoledadss.dualscreen.adb.SocketTransport;
 import io.github.isoledadss.dualscreen.pad.HidGamepad;
+import io.github.isoledadss.dualscreen.pad.PadCustom;
 import io.github.isoledadss.dualscreen.pad.PadLayout;
 import io.github.isoledadss.dualscreen.pad.PhysicalPad;
 import io.github.isoledadss.dualscreen.scrcpy.AppListParser;
@@ -125,7 +126,10 @@ public final class MainActivity extends Activity {
     static final String PREFS = "ajustes";
     static final String PREF_PAD = "controles";
     static final String PREF_VIBRATE = "vibrar";
+    /** Layout of the emulator mode's controls: 3DS or DS. */
     static final String PREF_STYLE = "diseno";
+    /** Layout of the controller mode: Switch, PSP, N64 or PS1/PS2. */
+    static final String PREF_CONTROLLER_STYLE = "diseno_mando";
     static final String PREF_STATS = "estadisticas";
     static final String PREF_LAST_MODEL = "ultimo_modelo";
 
@@ -160,6 +164,10 @@ public final class MainActivity extends Activity {
     private LinearLayout toolbar;
     private Surface currentSurface;
     private GamepadView padView;
+    /** Moving the controls, over a running session. */
+    private PadEditor sessionEditor;
+    /** Moving the controls, from the first page (no session). */
+    private boolean editorMode;
 
     // Session state; the generation number discards callbacks from finished sessions.
     private int sessionGeneration;
@@ -383,6 +391,14 @@ public final class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (editorMode) {
+            showSetup();
+            return;
+        }
+        if (sessionEditor != null) {
+            closeSessionEditor();
+            return;
+        }
         if (displayMode) {
             Controller c = controllerMode ? padController : controller;
             if (c == null) {
@@ -402,6 +418,8 @@ public final class MainActivity extends Activity {
 
     private void showSetup() {
         displayMode = false;
+        editorMode = false;
+        sessionEditor = null;
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
@@ -502,6 +520,11 @@ public final class MainActivity extends Activity {
         @Override
         public void onCheckUpdate() {
             checkForUpdate(true);
+        }
+
+        @Override
+        public void onEditPad() {
+            showPadEditor();
         }
 
         @Override
@@ -1945,8 +1968,9 @@ public final class MainActivity extends Activity {
         }
         if (padMode) {
             // Transparent over the video; takes every touch and routes it.
-            padView = new GamepadView(this, padListener, prefs.getBoolean(PREF_VIBRATE, true),
-                    controllerMode ? PadLayout.STYLE_CONTROLLER : prefs.getInt(PREF_STYLE, PadLayout.STYLE_3DS));
+            int style = controllerMode ? controllerStyle(prefs) : emulatorStyle(prefs);
+            padView = new GamepadView(this, padListener, prefs.getBoolean(PREF_VIBRATE, true), style,
+                    PadEditor.load(prefs, style));
             displayRoot.addView(padView, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         } else {
@@ -2022,6 +2046,14 @@ public final class MainActivity extends Activity {
             TextView label = text(controllerMode ? "Modo mando" : "Modo emulador", 16, SESSION_TEXT2, false);
             label.setPadding(dp(8), 0, dp(8), 0);
             toolbar.addView(label);
+            if (padView != null) {
+                toolbar.addView(toolbarButton("Mover controles", new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        openSessionEditor();
+                    }
+                }));
+            }
         } else {
             toolbar.addView(toolbarButton("Atrás", new View.OnClickListener() {
                 @Override
@@ -2181,7 +2213,90 @@ public final class MainActivity extends Activity {
         public void onMenu() {
             toggleToolbar();
         }
+
+        @Override
+        public void onEdited(int style, PadCustom custom) {
+            // the session's controls are never edited in place: PadEditor saves its own
+        }
+
+        @Override
+        public void onSelected(String partId) {
+        }
     };
+
+    // ------------------------------------------------------------------ moving the controls
+
+    static int controllerStyle(SharedPreferences prefs) {
+        int s = prefs.getInt(PREF_CONTROLLER_STYLE, PadLayout.STYLE_SWITCH);
+        return PadLayout.isControllerStyle(s) ? s : PadLayout.STYLE_SWITCH;
+    }
+
+    static int emulatorStyle(SharedPreferences prefs) {
+        return prefs.getInt(PREF_STYLE, PadLayout.STYLE_3DS) == PadLayout.STYLE_DS
+                ? PadLayout.STYLE_DS : PadLayout.STYLE_3DS;
+    }
+
+    private int[] landscapeSize() {
+        DisplayMetrics m = new DisplayMetrics();
+        getWindowManager().getDefaultDisplay().getRealMetrics(m);
+        return new int[]{Math.max(m.widthPixels, m.heightPixels), Math.min(m.widthPixels, m.heightPixels)};
+    }
+
+    /** From the first page: every layout, without a session. */
+    private void showPadEditor() {
+        home = null;
+        editorMode = true;
+        getWindow().setStatusBarColor(Color.BLACK);
+        getWindow().setNavigationBarColor(Color.BLACK);
+        getWindow().setBackgroundDrawable(new ColorDrawable(Color.BLACK));
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        applyImmersive();
+        int[] size = landscapeSize();
+        PadEditor editor = new PadEditor(this, prefs, controllerStyle(prefs), true, size[0], size[1],
+                new PadEditor.Host() {
+                    @Override
+                    public void onEditorDone(int style) {
+                        showSetup();
+                    }
+                });
+        setContentView(editor.view());
+    }
+
+    /** Over a session: the layout in use; the main phone gets a released gamepad meanwhile. */
+    private void openSessionEditor() {
+        if (padView == null || displayRoot == null || sessionEditor != null) {
+            return;
+        }
+        if (toolbar != null) {
+            toolbar.setVisibility(View.GONE);
+        }
+        ui.removeCallbacks(hideToolbarRunnable);
+        padView.releaseAll();
+        int[] size = landscapeSize();
+        sessionEditor = new PadEditor(this, prefs, padView.getStyle(), false, size[0], size[1],
+                new PadEditor.Host() {
+                    @Override
+                    public void onEditorDone(int style) {
+                        closeSessionEditor();
+                    }
+                });
+        displayRoot.addView(sessionEditor.view(), new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private void closeSessionEditor() {
+        PadEditor editor = sessionEditor;
+        sessionEditor = null;
+        if (editor == null) {
+            return;
+        }
+        if (displayRoot != null) {
+            displayRoot.removeView(editor.view());
+        }
+        if (padView != null) {
+            padView.setCustom(PadEditor.load(prefs, padView.getStyle()));
+        }
+    }
 
     /**
      * One report for the virtual gamepad: the on-screen controls ({@code screen}, or their current
