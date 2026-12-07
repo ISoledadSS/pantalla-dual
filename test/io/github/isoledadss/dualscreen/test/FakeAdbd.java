@@ -34,6 +34,13 @@ final class FakeAdbd {
     final Map<String, byte[]> files = Collections.synchronizedMap(new HashMap<String, byte[]>());
     final Map<String, String> fileModes = Collections.synchronizedMap(new HashMap<String, String>());
     final List<String> shellCommands = Collections.synchronizedList(new ArrayList<String>());
+    /** Services other than shell and sync that were opened (tcpip:, usb:). */
+    final List<String> services = Collections.synchronizedList(new ArrayList<String>());
+    /** What "ip -4 -o addr show" prints on a Samsung with wifi and its hotspot on. */
+    static final String IP_ADDRESSES = "1: lo    inet 127.0.0.1/8 scope host lo\\       valid_lft forever preferred_lft forever\n"
+            + "19: rmnet_data2    inet 10.120.33.4/29 scope global rmnet_data2\\       valid_lft forever preferred_lft forever\n"
+            + "28: wlan0    inet 192.168.1.75/24 brd 192.168.1.255 scope global wlan0\\       valid_lft forever preferred_lft forever\n"
+            + "36: swlan0    inet 192.168.43.1/24 brd 192.168.43.255 scope global swlan0\\       valid_lft forever preferred_lft forever\n";
     final ByteArrayOutputStream controlBytes = new ByteArrayOutputStream();
     /** What the device answers to DeviceInfo's getprop line. */
     volatile String getpropAnswer = "35|15|samsung|SM-S921B|";
@@ -318,6 +325,18 @@ final class FakeAdbd {
                 shellCommands.add(service.substring(6));
                 Stream s = accept(hostId, service, null);
                 writeTo(s, (getpropAnswer + "\n").getBytes(StandardCharsets.UTF_8));
+                closeFromDevice(s);
+            } else if (service.equals("shell:ip -4 -o addr show")) {
+                shellCommands.add(service.substring(6));
+                Stream s = accept(hostId, service, null);
+                writeTo(s, IP_ADDRESSES.getBytes(StandardCharsets.UTF_8));
+                closeFromDevice(s);
+            } else if (service.startsWith("tcpip:") || service.equals("usb:")) {
+                services.add(service);
+                Stream s = accept(hostId, service, null);
+                String answer = service.equals("usb:") ? "restarting in USB mode\n"
+                        : "restarting in TCP mode port: " + service.substring(6) + "\n";
+                writeTo(s, answer.getBytes(StandardCharsets.UTF_8));
                 closeFromDevice(s);
             } else if (service.startsWith("shell:rm ")) {
                 shellCommands.add(service.substring(6));

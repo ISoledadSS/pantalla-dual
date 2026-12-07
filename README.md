@@ -2,7 +2,7 @@
 
 [![Compilar y probar](https://github.com/ISoledadSS/pantalla-dual/actions/workflows/build.yml/badge.svg)](https://github.com/ISoledadSS/pantalla-dual/actions/workflows/build.yml)
 
-Convierte un teléfono Android viejo en la segunda pantalla de otro, por cable USB. Pensada para emuladores de doble pantalla (Azahar para 3DS, melonDS con doble pantalla para DS), con controles físicos virtuales en la pantalla de abajo, y también como pantalla extendida para cualquier app.
+Convierte un teléfono Android viejo en la segunda pantalla de otro, por cable USB o por wifi. Pensada para emuladores de doble pantalla (Azahar para 3DS, melonDS con doble pantalla para DS), con controles físicos virtuales en la pantalla de abajo o con el mando que tenga conectado (como el Moto Gamepad), y también como pantalla extendida para cualquier app.
 
 ## Descargar
 
@@ -17,7 +17,7 @@ En términos USB los papeles van al revés de lo que sugiere el nombre: la secun
 
 ## Cómo funciona
 
-1. La secundaria abre la interfaz de depuración USB de la principal y habla ADB directamente, sin computadora. La llave RSA de autorización vive en el Android Keystore de la secundaria y no sale de ahí.
+1. La secundaria abre la interfaz de depuración USB de la principal (o, sin cable, un socket TCP hacia ella) y habla ADB directamente, sin computadora. La llave RSA de autorización vive en el Android Keystore de la secundaria y no sale de ahí.
 2. Copia a la principal el servidor oficial de scrcpy 5.0.1 (Apache 2.0, Genymobile). La app lo descarga una sola vez desde GitHub y solo lo acepta si su SHA-256 coincide con el publicado por scrcpy (`764eb6f7...c536`).
 3. El servidor crea una pantalla virtual en la principal. Las apps corren en la principal; la secundaria recibe video H.264, lo decodifica por hardware y devuelve los toques.
 
@@ -25,6 +25,18 @@ En términos USB los papeles van al revés de lo que sugiere el nombre: la secun
 
 - Pantalla extendida: vertical, con el teclado de la principal en la segunda pantalla y un menú para abrir apps ahí.
 - Modo emulador: horizontal y sin barras del sistema, para que el emulador mande ahí la pantalla de abajo. En Azahar: Ajustes, Diseño, «Single Screen» como diseño horizontal y «Bottom Screen» para la pantalla secundaria. En el fork de melonDS: «Internal: Top, External: Bottom».
+
+## Sin cable
+
+Para cuando el cable no puede ir en la secundaria. El caso que lo motivó: el Moto Gamepad tapa el puerto USB-C del Moto Z, y el puerto del propio mando solo carga.
+
+1. Con el cable conectado, elige «Inalámbrica» en Conexión y toca «Preparar el principal por cable». La app hace lo mismo que `adb tcpip 5555`: el adbd de la principal se reinicia escuchando también en el puerto 5555, hasta que la reinicies. Antes anota sus direcciones (`ip -4 -o addr show`), las de su punto de acceso y su wifi.
+2. Quita el cable, enciende el punto de acceso de la principal y conecta la secundaria a esa red, o pon las dos en el mismo wifi.
+3. Elige un modo. La secundaria prueba primero las direcciones anotadas que caen en su propia subred, luego su puerta de enlace (en el punto de acceso de la principal, la puerta de enlace es la principal) y al final las demás.
+
+El socket va atado a la red wifi con `Network.bindSocket`: un punto de acceso sin datos móviles no tiene internet, y Android mandaría la conexión por los datos móviles de la secundaria. La llave RSA es la misma que por cable, así que la principal no vuelve a pedir permiso. Por wifi el video va a 6 Mbps en lugar de 8, y si la secundaria pierde el wifi la sesión se cierra en vez de quedarse congelada. Si el cable sigue conectado, la app lo usa aunque esté elegido «Inalámbrica». «Dejar de escuchar por red» equivale a `adb usb`, por cable o por la misma red.
+
+Es ADB clásico sobre TCP, no la depuración inalámbrica de Android 11, que va cifrada con TLS y se empareja con un código; esa todavía no está implementada.
 
 ## Controles
 
@@ -38,6 +50,12 @@ La principal no recibe toques simulados sino un mando HID real: la app arranca u
 El dispositivo no declara vendor ni product id (0000:0000), así que Android aplica `Generic.kl`: A, B, X, Y, L1, R1, L2, R2, SELECT y START llegan como `KEYCODE_BUTTON_*`; el Circle Pad como `AXIS_X/AXIS_Y`, el C-Stick como `AXIS_Z/AXIS_RZ` y la cruceta como `AXIS_HAT_X/AXIS_HAT_Y`. Es lo que espera el «Mapeo de Mando Automático» de Azahar con distribución Nintendo (A a la derecha): un toque en A y queda todo asignado. En melonDS cada botón se asigna en su configuración de entrada.
 
 Cada dedo pertenece a la zona donde tocó primero: el que empieza en la pantalla de abajo sigue siendo un toque para el juego, y el que empieza en un control puede deslizarse (de L a ZL, por las direcciones de la cruceta, o entre dos botones del rombo para pulsar ambos).
+
+### Mando físico
+
+Con un mando conectado a la secundaria (el Moto Gamepad, uno Bluetooth o uno USB), el modo emulador oculta los controles en pantalla, pone la pantalla de abajo en 4:3 a toda la altura (1440x1080 en una pantalla de 1920x1080) y manda los botones, sticks, gatillos y cruceta del mando a la principal por el mismo mando HID. La página de inicio dice qué mando detectó. Durante la sesión la app se queda con esos eventos, así que B no hace de Atrás ni A de toque en la secundaria. El botón Home o Modo, si Android lo entrega a la app, abre el menú; si el sistema lo usa para ir al inicio, al volver a Pantalla Dual la sesión sigue.
+
+El primer stick va a `AXIS_X/AXIS_Y` y el segundo a `AXIS_Z/AXIS_RZ` (o `AXIS_RX/AXIS_RY` si el mando no reporta Z). Los gatillos analógicos cuentan como L2 y R2 pasada la mitad. La zona muerta es la que declara el propio mando, con un mínimo de 8 %. Si además quedan controles en pantalla (un mando conectado a media sesión), los dos se combinan: botones sumados y, en cada eje, el valor más alejado del centro.
 
 ## Latencia
 
@@ -91,7 +109,7 @@ Para publicar desde GitHub, guarda en el entorno `release` del repositorio (Sett
 
 ## Pruebas
 
-`test/` contiene un adbd simulado que verifica la autorización RSA como lo hace adbd, la copia de archivos, el arranque de los dos servidores, el video, los mensajes de control y UHID, la lista de apps y la consulta de versión de la principal. También recorre el descriptor HID como un analizador y simula toques sobre la geometría de los dos diseños.
+`test/` contiene un adbd simulado que verifica la autorización RSA como lo hace adbd, la copia de archivos, el arranque de los dos servidores, el video, los mensajes de control y UHID, la lista de apps y la consulta de versión de la principal, también sobre un socket TCP como el modo sin cable, con sus servicios `tcpip:` y `usb:`. Además recorre el descriptor HID como un analizador, simula toques sobre la geometría de los dos diseños, lee la salida de `ip -4 -o addr show`, ordena las direcciones donde buscar a la principal y traduce un mando físico al reporte HID.
 
 ```
 javac -d build/jvm $(find src/io/github/isoledadss/dualscreen/adb src/io/github/isoledadss/dualscreen/scrcpy src/io/github/isoledadss/dualscreen/pad src/io/github/isoledadss/dualscreen/video test -name '*.java')
@@ -104,7 +122,8 @@ java -cp build/jvm io.github.isoledadss.dualscreen.test.SelfTest
 
 - Mientras está conectada, la secundaria tiene permisos de depuración sobre la principal: puede instalar apps, leer archivos accesibles a ADB y controlarla. El mando virtual actúa sobre la app que tenga el foco, no solo sobre el emulador.
 - «Permitir siempre» deja autorizada la llave de la secundaria: quien tenga ese teléfono y un cable controla la principal mientras la depuración USB esté activa. Apágala al terminar (en Samsung, vuelve a encender el Bloqueador automático). En Opciones de desarrollador, «Revocar autorizaciones de depuración USB» borra la llave.
-- El permiso de Internet solo se usa para descargar el servidor de scrcpy, verificado por SHA-256.
+- Sin cable, la principal acepta conexiones ADB en el puerto 5555 de todas sus redes, sin cifrar, hasta que se reinicie o se toque «Dejar de escuchar por red» (apagar la depuración USB también la cierra). Nadie la controla sin una llave autorizada: ante una llave nueva, la principal pide permiso en pantalla, y si no fuiste tú hay que rechazarlo. Pero quien esté en la misma red puede ver el video y los toques que viajan. Úsalo en el punto de acceso de la principal, con contraseña WPA2 o WPA3, y no en redes públicas. Escucha también en los datos móviles; casi todos los operadores bloquean conexiones entrantes, pero la defensa real es la llave.
+- El permiso de Internet se usa para descargar el servidor de scrcpy, verificado por SHA-256, y para la conexión sin cable, que no sale de la red local.
 - La secundaria ideal es un teléfono dedicado: si ya no recibe parches de seguridad, mejor que no sea tu teléfono de todos los días.
 
 ## Límites conocidos
@@ -112,6 +131,7 @@ java -cp build/jvm io.github.isoledadss.dualscreen.test.SelfTest
 - Apps con protección de captura (bancos, Netflix) se ven en negro en la segunda pantalla.
 - Sin audio por la secundaria: el sonido sale de la principal.
 - La principal necesita Android 10 para la pantalla virtual. El mando HID puede fallar en versiones viejas por permisos de `/dev/uhid`; la app lo avisa.
+- Sin cable hay más retraso que por cable, y depende de la señal. Después de reiniciar la principal hay que prepararla otra vez por cable.
 
 ## Contribuir
 

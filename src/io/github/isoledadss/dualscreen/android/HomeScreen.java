@@ -32,8 +32,9 @@ import io.github.isoledadss.dualscreen.pad.PadLayout;
 
 /**
  * The first screen, laid out like a printed page: the mark and the name over a rule, the
- * connection status, the two modes as a list, the settings as rows and the help as links
- * that unfold. No cards: only type, thin lines and one blue for what can be touched.
+ * connection status and how to connect (cable or wireless), the two modes as a list, the
+ * settings as rows and the help as links that unfold. No cards: only type, thin lines and one
+ * blue for what can be touched.
  */
 final class HomeScreen {
 
@@ -45,6 +46,13 @@ final class HomeScreen {
         void onPickServer();
 
         void onOpenDeveloperOptions();
+
+        /** Cable or wireless was chosen (already saved). */
+        void onLinkChanged(boolean wireless);
+
+        void onPrepareWireless();
+
+        void onStopWireless();
 
         void onOpenRepository();
     }
@@ -73,6 +81,18 @@ final class HomeScreen {
             + "Durante el uso, el botón Atrás de este teléfono es el Atrás del principal en pantalla extendida; en "
             + "modo emulador abre el menú, igual que el botón ···.";
 
+    private static final String HELP_WIRELESS = "Sirve cuando el cable no puede ir en este teléfono, como con el "
+            + "Moto Gamepad puesto, que tapa su puerto USB.\n"
+            + "1. Conecta los teléfonos por cable como siempre (sin el Moto Gamepad), elige arriba «Inalámbrica» y "
+            + "toca «Preparar el principal por cable».\n"
+            + "2. Quita el cable. En el principal, enciende el punto de acceso (en Samsung: Ajustes, Conexiones, "
+            + "Mobile Hotspot y Anclaje a red) y conecta este teléfono a esa red. También funciona si los dos están "
+            + "en el mismo wifi.\n"
+            + "3. Pon el mando y elige un modo.\n\n"
+            + "El principal deja de escuchar por red cuando lo reinicias; entonces hay que prepararlo otra vez por "
+            + "cable. La imagen va directo de un teléfono al otro, sin pasar por internet, aunque con un poco más de "
+            + "retraso que por cable.";
+
     private static final String HELP_EMULATORS = "Azahar (3DS): en Ajustes, Diseño, elige «Single Screen» para la "
             + "pantalla horizontal y «Bottom Screen» para la pantalla secundaria. Para los controles: Ajustes, "
             + "Controles, «Mapeo de Mando Automático», y toca A aquí cuando lo pida; si tu versión no lo tiene, "
@@ -93,8 +113,12 @@ final class HomeScreen {
             + "principal mientras la depuración USB esté activa. En las opciones de desarrollador, «Revocar "
             + "autorizaciones de depuración USB» borra la llave. En Samsung, vuelve a encender el Bloqueador "
             + "automático.\n\n"
+            + "Sin cable, el principal acepta conexiones de depuración por la red, sin cifrar, hasta que lo reinicies "
+            + "o toques «Dejar de escuchar por red». Nadie lo controla sin una llave autorizada, pero alguien en la "
+            + "misma red podría ver la imagen que viaja. Úsalo en el punto de acceso del principal, con contraseña, y "
+            + "no en redes públicas. Si el principal pide permitir la depuración y no fuiste tú, recházalo.\n\n"
             + "Internet solo se usa una vez, para descargar el servidor de scrcpy, que se verifica con su huella "
-            + "SHA-256.";
+            + "SHA-256. Sin cable, la conexión entre los teléfonos va por la red local.";
 
     private static final int REGULAR = 0;
     private static final int MEDIUM = 1;
@@ -114,6 +138,12 @@ final class HomeScreen {
     private TextView statusDetail;
     private View serverSection;
     private TextView downloadButton;
+    private View wirelessSection;
+    private TextView wirelessInfo;
+    private TextView stopWirelessLink;
+    private View gamepadRow;
+    private View gamepadDivider;
+    private TextView gamepadName;
     private final List<View> modeRows = new ArrayList<View>();
     private final List<View> padDependent = new ArrayList<View>();
     private boolean serverReady = true;
@@ -140,12 +170,20 @@ final class HomeScreen {
         rule.setBackgroundColor(p.text);
         page.addView(rule, margins(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)),
                 0, 18, 0, 18));
-        page.addView(paragraph("Usa este teléfono como segunda pantalla de otro Android, por cable USB.", p.text));
+        page.addView(paragraph("Usa este teléfono como segunda pantalla de otro Android, por cable USB o por wifi.",
+                p.text));
 
         page.addView(status(), margins(matchWrap(), 0, 20, 0, 0));
         serverSection = serverSection();
         serverSection.setVisibility(View.GONE);
         page.addView(serverSection, matchWrap());
+
+        boolean wireless = WirelessLink.isWireless(prefs);
+        page.addView(connectionRow(), margins(matchWrap(), 0, 16, 0, 0));
+        page.addView(divider(), lineParams());
+        wirelessSection = wirelessSection();
+        wirelessSection.setVisibility(wireless ? View.VISIBLE : View.GONE);
+        page.addView(wirelessSection, matchWrap());
 
         page.addView(paragraph("Elige un modo.", p.text), margins(matchWrap(), 0, 28, 0, 4));
         page.addView(modeRow(Drawings.EMULATOR, "Modo emulador",
@@ -156,6 +194,11 @@ final class HomeScreen {
         page.addView(divider(), lineParams());
 
         page.addView(heading("Controles"));
+        gamepadRow = gamepadRow();
+        gamepadDivider = divider();
+        page.addView(gamepadRow);
+        page.addView(gamepadDivider, lineParams());
+        setGamepad(null);
         final View layoutRow = layoutRow();
         final View vibrateRow = checkRow("Vibrar al pulsar", null, MainActivity.PREF_VIBRATE, true, null);
         padDependent.add(layoutRow);
@@ -182,6 +225,7 @@ final class HomeScreen {
         page.addView(heading("Antes de empezar"));
         page.addView(paragraph(BEFORE, p.text), margins(matchWrap(), 0, 0, 0, 6));
         page.addView(unfolding("Ver cómo conectar los teléfonos", HELP_CONNECT, p.text, null));
+        page.addView(unfolding("Usar sin cable", HELP_WIRELESS, p.text, null));
         page.addView(unfolding("Configurar Azahar y melonDS", HELP_EMULATORS, p.text, null));
         TextView developer = secondaryButton("Abrir opciones de desarrollador");
         developer.setOnClickListener(new View.OnClickListener() {
@@ -249,6 +293,23 @@ final class HomeScreen {
 
     boolean isServerReady() {
         return serverReady;
+    }
+
+    /** Where the main phone listens, once it was prepared; null hides the line and «Dejar de escuchar». */
+    void setWirelessInfo(String info) {
+        wirelessInfo.setText(info == null ? "" : info);
+        wirelessInfo.setVisibility(info == null ? View.GONE : View.VISIBLE);
+        stopWirelessLink.setVisibility(info == null ? View.GONE : View.VISIBLE);
+    }
+
+    /** The gamepad attached to this phone, if any: in emulator mode it replaces the on-screen controls. */
+    void setGamepad(String name) {
+        int visibility = name == null ? View.GONE : View.VISIBLE;
+        gamepadRow.setVisibility(visibility);
+        gamepadDivider.setVisibility(visibility);
+        if (name != null) {
+            gamepadName.setText(name.isEmpty() ? "Mando conectado" : "Mando conectado: " + name);
+        }
     }
 
     void setDownloading(boolean busy) {
@@ -443,6 +504,82 @@ final class HomeScreen {
         return row;
     }
 
+    /** "Conexión": cable or wireless, as words like «Diseño». */
+    private View connectionRow() {
+        LinearLayout row = settingRow();
+        row.setClickable(false);
+        row.setBackground(null);
+        row.setPadding(dp(2), dp(4), 0, dp(4));
+        row.addView(text("Conexión", 17, p.text, REGULAR),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        String[] labels = {"Cable", "Inalámbrica"};
+        final TextView[] options = new TextView[labels.length];
+        for (int i = 0; i < labels.length; i++) {
+            final boolean wireless = i == 1;
+            options[i] = option(labels[i]);
+            options[i].setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (WirelessLink.isWireless(prefs) == wireless) {
+                        return;
+                    }
+                    WirelessLink.setWireless(prefs, wireless);
+                    select(options, wireless ? 1 : 0, "Conexión");
+                    wirelessSection.setVisibility(wireless ? View.VISIBLE : View.GONE);
+                    actions.onLinkChanged(wireless);
+                }
+            });
+            row.addView(options[i]);
+        }
+        select(options, WirelessLink.isWireless(prefs) ? 1 : 0, "Conexión");
+        return row;
+    }
+
+    /** What wireless needs, under the selector: one paragraph, where the main phone listens, two links. */
+    private View wirelessSection() {
+        LinearLayout section = new LinearLayout(activity);
+        section.setOrientation(LinearLayout.VERTICAL);
+        section.addView(paragraph("Para cuando el cable no puede ir en este teléfono, como con el Moto Gamepad "
+                + "puesto. Prepara el principal por cable una vez; queda escuchando por red hasta que lo reinicies.",
+                p.text2), margins(matchWrap(), 0, 12, 0, 0));
+        wirelessInfo = text("", 16, p.text, REGULAR);
+        wirelessInfo.setLineSpacing(0f, 1.22f);
+        section.addView(wirelessInfo, margins(matchWrap(), 0, 10, 0, 0));
+        TextView prepare = link("Preparar el principal por cable");
+        prepare.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                actions.onPrepareWireless();
+            }
+        });
+        section.addView(prepare, margins(wrapWrap(), 0, 4, 0, 0));
+        stopWirelessLink = link("Dejar de escuchar por red");
+        stopWirelessLink.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                actions.onStopWireless();
+            }
+        });
+        section.addView(stopWirelessLink, wrapWrap());
+        setWirelessInfo(null);
+        return section;
+    }
+
+    /** "Mando conectado: Moto Gamepad", shown only while one is attached. */
+    private View gamepadRow() {
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(dp(2), dp(12), dp(2), dp(12));
+        row.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        gamepadName = text("", 17, p.text, REGULAR);
+        row.addView(gamepadName);
+        TextView d = text("En el modo emulador se usa en lugar de los controles en pantalla.", 15, p.text2,
+                REGULAR);
+        d.setPadding(0, dp(2), 0, 0);
+        row.addView(d);
+        return row;
+    }
+
     /** "Diseño" with its two options as words; the chosen one is underlined. */
     private View layoutRow() {
         LinearLayout row = settingRow();
@@ -456,27 +593,32 @@ final class HomeScreen {
         final TextView[] options = new TextView[labels.length];
         for (int i = 0; i < labels.length; i++) {
             final int index = i;
-            TextView option = text(labels[i], 17, p.text2, REGULAR);
-            option.setGravity(Gravity.CENTER);
-            option.setMinWidth(dp(56));
-            option.setMinHeight(dp(48));
-            option.setPadding(dp(14), 0, dp(14), 0);
+            TextView option = option(labels[i]);
             option.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     prefs.edit().putInt(MainActivity.PREF_STYLE, styles[index]).apply();
-                    select(options, index);
+                    select(options, index, "Diseño");
                 }
             });
             options[i] = option;
             row.addView(option);
         }
         int current = prefs.getInt(MainActivity.PREF_STYLE, PadLayout.STYLE_3DS);
-        select(options, current == PadLayout.STYLE_DS ? 1 : 0);
+        select(options, current == PadLayout.STYLE_DS ? 1 : 0, "Diseño");
         return row;
     }
 
-    private void select(TextView[] options, int selected) {
+    private TextView option(String label) {
+        TextView option = text(label, 17, p.text2, REGULAR);
+        option.setGravity(Gravity.CENTER);
+        option.setMinWidth(dp(56));
+        option.setMinHeight(dp(48));
+        option.setPadding(dp(14), 0, dp(14), 0);
+        return option;
+    }
+
+    private void select(TextView[] options, int selected, String setting) {
         for (int i = 0; i < options.length; i++) {
             TextView o = options[i];
             boolean on = i == selected;
@@ -485,7 +627,7 @@ final class HomeScreen {
             o.setTextColor(on ? p.text : p.text2);
             o.setTypeface(on ? faces[SEMIBOLD] : faces[REGULAR]);
             o.setSelected(on);
-            o.setContentDescription("Diseño " + o.getText() + (on ? ", elegido" : ""));
+            o.setContentDescription(setting + " " + o.getText() + (on ? ", elegido" : ""));
         }
     }
 

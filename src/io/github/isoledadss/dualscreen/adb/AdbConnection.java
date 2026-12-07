@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/** Host side of the ADB protocol over a byte transport (no TLS: this is for USB). */
+/** Host side of the ADB protocol over a byte transport: USB, or a socket to adbd after "adb tcpip" (no TLS). */
 public final class AdbConnection implements Closeable {
 
     public interface AuthListener {
@@ -114,7 +114,8 @@ public final class AdbConnection implements Closeable {
                 return;
             }
             if (m.command == AdbProtocol.A_STLS) {
-                throw new IOException("El teléfono principal pidió TLS; por cable no debería ocurrir");
+                throw new IOException("El teléfono principal pidió una conexión cifrada (la depuración inalámbrica de "
+                        + "Android 11), que esta app todavía no usa");
             }
             if (m.command != AdbProtocol.A_AUTH || m.arg0 != AdbProtocol.AUTH_TOKEN) {
                 continue;

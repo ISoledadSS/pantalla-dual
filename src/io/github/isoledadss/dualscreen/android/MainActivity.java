@@ -21,8 +21,13 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.hardware.input.InputManager;
 import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbManager;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkRequest;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -34,6 +39,8 @@ import android.text.TextWatcher;
 import android.util.DisplayMetrics;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.InputDevice;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.SurfaceHolder;
@@ -54,28 +61,38 @@ import android.widget.Toast;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
 import io.github.isoledadss.dualscreen.adb.AdbConnection;
+import io.github.isoledadss.dualscreen.adb.AdbServices;
 import io.github.isoledadss.dualscreen.adb.AdbTransport;
+import io.github.isoledadss.dualscreen.adb.SocketTransport;
 import io.github.isoledadss.dualscreen.pad.HidGamepad;
 import io.github.isoledadss.dualscreen.pad.PadLayout;
+import io.github.isoledadss.dualscreen.pad.PhysicalPad;
 import io.github.isoledadss.dualscreen.scrcpy.AppListParser;
 import io.github.isoledadss.dualscreen.scrcpy.ControlMessages;
 import io.github.isoledadss.dualscreen.scrcpy.Controller;
 import io.github.isoledadss.dualscreen.scrcpy.DeviceInfo;
 import io.github.isoledadss.dualscreen.scrcpy.ScrcpySession;
 import io.github.isoledadss.dualscreen.scrcpy.VideoPacketReader;
+import io.github.isoledadss.dualscreen.scrcpy.Wireless;
 
 /**
  * Single screen app: a setup page, then a full-screen view of the main phone's virtual display.
- * Everything that touches USB runs off the UI thread; results come back through {@link #ui}.
+ * Everything that touches USB or the network runs off the UI thread; results come back through {@link #ui}.
  */
 public final class MainActivity extends Activity {
 
     private static final String ACTION_USB_PERMISSION = "io.github.isoledadss.dualscreen.USB_PERMISSION";
     private static final int REQUEST_PICK_SERVER = 1;
+    /** What to do once the USB permission arrives. */
+    private static final int ACTION_EXTENDED = 0;
+    private static final int ACTION_EMULATOR = 1;
+    private static final int ACTION_PREPARE_WIRELESS = 2;
+    private static final int ACTION_STOP_WIRELESS = 3;
 
     /** Dark surfaces over the video during a session. */
     // The session is always dark: the same surfaces as the dark theme of the first page.
@@ -118,7 +135,17 @@ public final class MainActivity extends Activity {
     private boolean emulatorMode;
     /** Emulator mode with the on-screen controls (4:3 bottom screen in the middle). */
     private boolean padMode;
-    private boolean pendingEmulatorMode;
+    private int pendingAction;
+    private boolean sessionOverUsb;
+    private boolean wirelessBusy;
+    private int probeGeneration;
+    private ConnectivityManager.NetworkCallback wifiCallback;
+    /** The wifi a wireless session goes through, or null (cable, or no wifi found). */
+    private volatile Network sessionNetwork;
+    /** A gamepad on this phone (the Moto Gamepad, for one): its state goes out merged with the on-screen controls. */
+    private final PhysicalPad physicalPad = new PhysicalPad();
+    private boolean physicalPadMode;
+    private byte[] lastPadReport;
     private volatile AdbConnection adb;
     private volatile ScrcpySession session;
     private volatile Controller controller;
@@ -151,15 +178,23 @@ public final class MainActivity extends Activity {
                 UsbDevice device = intent.getParcelableExtra(UsbManager.EXTRA_DEVICE);
                 boolean granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false);
                 if (granted && device != null && !displayMode) {
-                    emulatorMode = pendingEmulatorMode;
-                    beginSession(device);
+                    if (pendingAction == ACTION_PREPARE_WIRELESS) {
+                        runWirelessTask(device, true);
+                    } else if (pendingAction == ACTION_STOP_WIRELESS) {
+                        runWirelessTask(device, false);
+                    } else {
+                        emulatorMode = pendingAction == ACTION_EMULATOR;
+                        beginSession(device);
+                    }
                 } else if (!granted) {
                     setStatus(HomeScreen.ERROR, "Falta el permiso USB",
                             "Sin él no puedo hablar con el teléfono principal.");
                 }
             } else if (UsbManager.ACTION_USB_DEVICE_DETACHED.equals(action)) {
                 if (displayMode) {
-                    stopSession("Se desconectó el cable.");
+                    if (sessionOverUsb) {
+                        stopSession("Se desconectó el cable.");
+                    }
                 } else {
                     refreshConnectionStatus();
                 }
@@ -179,7 +214,77 @@ public final class MainActivity extends Activity {
         filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
         filter.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);
         registerReceiver(usbReceiver, filter);
+        watchWifi();
+        InputManager input = (InputManager) getSystemService(Context.INPUT_SERVICE);
+        if (input != null) {
+            input.registerInputDeviceListener(inputDevices, ui);
+        }
         showSetup();
+    }
+
+    /** A gamepad attached or removed: the first page says which one will be used. */
+    private final InputManager.InputDeviceListener inputDevices = new InputManager.InputDeviceListener() {
+        @Override
+        public void onInputDeviceAdded(int deviceId) {
+            changed();
+        }
+
+        @Override
+        public void onInputDeviceRemoved(int deviceId) {
+            changed();
+        }
+
+        @Override
+        public void onInputDeviceChanged(int deviceId) {
+            changed();
+        }
+
+        private void changed() {
+            if (home != null && !displayMode) {
+                home.setGamepad(physicalGamepadName());
+            }
+        }
+    };
+
+    /** Joining or leaving a wifi (the main phone's hotspot, say) updates the status of the wireless link. */
+    private void watchWifi() {
+        ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (cm == null) {
+            return;
+        }
+        wifiCallback = new ConnectivityManager.NetworkCallback() {
+            @Override
+            public void onAvailable(Network network) {
+                changed(null);
+            }
+
+            @Override
+            public void onLost(Network network) {
+                changed(network);
+            }
+
+            private void changed(final Network lost) {
+                ui.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (displayMode) {
+                            // Without this, a session over a wifi that is gone waits for TCP to give up.
+                            if (lost != null && lost.equals(sessionNetwork)) {
+                                stopSession("Este teléfono se desconectó del wifi.");
+                            }
+                        } else if (WirelessLink.isWireless(prefs)) {
+                            refreshConnectionStatus();
+                        }
+                    }
+                }, 600); // let the addresses settle
+            }
+        };
+        try {
+            cm.registerNetworkCallback(new NetworkRequest.Builder()
+                    .addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), wifiCallback);
+        } catch (RuntimeException e) {
+            wifiCallback = null; // only the live status depends on it
+        }
     }
 
     @Override
@@ -193,6 +298,18 @@ public final class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         unregisterReceiver(usbReceiver);
+        InputManager input = (InputManager) getSystemService(Context.INPUT_SERVICE);
+        if (input != null) {
+            input.unregisterInputDeviceListener(inputDevices);
+        }
+        if (wifiCallback != null) {
+            try {
+                ((ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE))
+                        .unregisterNetworkCallback(wifiCallback);
+            } catch (RuntimeException ignored) {
+                // already gone
+            }
+        }
         stopSessionQuietly();
         super.onDestroy();
     }
@@ -211,6 +328,10 @@ public final class MainActivity extends Activity {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus && displayMode) {
             applyImmersive();
+        } else if (!hasFocus && displayMode) {
+            // Key-ups go to whoever has the focus now: let go of everything instead of leaving it held.
+            physicalPad.reset();
+            sendPadReport(null);
         }
     }
 
@@ -254,6 +375,7 @@ public final class MainActivity extends Activity {
         applySetupChrome(palette);
         home = new HomeScreen(this, palette, prefs, versionName(), homeActions);
         setContentView(home.root());
+        home.setGamepad(physicalGamepadName());
         refreshConnectionStatus();
         refreshServerStatus();
         if (downloading) {
@@ -281,6 +403,21 @@ public final class MainActivity extends Activity {
         @Override
         public void onOpenDeveloperOptions() {
             openDeveloperOptions();
+        }
+
+        @Override
+        public void onLinkChanged(boolean wireless) {
+            refreshConnectionStatus();
+        }
+
+        @Override
+        public void onPrepareWireless() {
+            prepareWireless();
+        }
+
+        @Override
+        public void onStopWireless() {
+            stopWireless();
         }
 
         @Override
@@ -316,11 +453,12 @@ public final class MainActivity extends Activity {
         }
     }
 
-    /** What the cable shows right now; replaces any older message. */
+    /** What the cable (or the network) shows right now; replaces any older message. */
     private void refreshConnectionStatus() {
         if (home == null || displayMode) {
             return;
         }
+        probeGeneration++;
         boolean attached = false;
         boolean adb = false;
         for (UsbDevice d : usbManager.getDeviceList().values()) {
@@ -328,6 +466,10 @@ public final class MainActivity extends Activity {
             if (UsbAdbTransport.findAdbInterface(d) != null) {
                 adb = true;
             }
+        }
+        if (WirelessLink.isWireless(prefs)) {
+            refreshWirelessStatus(attached, adb);
+            return;
         }
         if (adb) {
             String model = prefs.getString(PREF_LAST_MODEL, "");
@@ -340,6 +482,216 @@ public final class MainActivity extends Activity {
             home.setStatus(HomeScreen.NEUTRAL, "Conecta el teléfono principal",
                     "Con un cable USB-C a USB-C, o con el adaptador OTG en este teléfono.");
         }
+    }
+
+    private void refreshWirelessStatus(boolean attached, boolean cableAdb) {
+        final boolean prepared = WirelessLink.isPrepared(prefs);
+        List<Wireless.Address> saved = WirelessLink.saved(prefs);
+        home.setWirelessInfo(!prepared ? null : saved.isEmpty() ? "El principal quedó escuchando por red."
+                : "El principal escucha en " + Wireless.describe(saved) + ".");
+        if (wirelessBusy) {
+            return; // the task in progress owns the status line
+        }
+        final List<String> candidates = WirelessLink.candidates(this, prefs);
+        if (prepared) {
+            if (candidates.isEmpty()) {
+                home.setStatus(HomeScreen.NEUTRAL, "No veo al principal en la red", WirelessLink.NOT_ON_WIFI);
+                return;
+            }
+            home.setStatus(HomeScreen.WORKING, "Buscando al principal en la red", null);
+        } else if (cableAdb) {
+            home.setStatus(HomeScreen.OK, "Cable conectado", "Toca «Preparar el principal por cable».");
+        } else if (attached) {
+            home.setStatus(HomeScreen.ERROR, "Conectado, pero sin depuración USB",
+                    "Actívala en las opciones de desarrollador del principal (en Samsung, apaga el Bloqueador automático).");
+        } else {
+            home.setStatus(HomeScreen.NEUTRAL, "Prepara el principal por cable",
+                    "Una vez, y otra cada que lo reinicies. Después ya no necesitas el cable.");
+        }
+        if (candidates.isEmpty()) {
+            return;
+        }
+        final int generation = probeGeneration;
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final String found = WirelessLink.probe(MainActivity.this, candidates, 1500);
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (generation != probeGeneration || home == null || displayMode || wirelessBusy
+                                || !WirelessLink.isWireless(prefs)) {
+                            return;
+                        }
+                        if (found != null) {
+                            home.setStatus(HomeScreen.OK, "Principal encontrado en la red",
+                                    "En " + found + ". Ya no necesitas el cable: elige un modo.");
+                        } else if (prepared) {
+                            home.setStatus(HomeScreen.NEUTRAL, "No veo al principal en la red",
+                                    "Conecta este teléfono a su punto de acceso o al mismo wifi. Si lo reiniciaste, "
+                                            + "prepáralo otra vez por cable.");
+                        }
+                    }
+                });
+            }
+        }, "wifi-probe");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    // ------------------------------------------------------------------ wireless link
+
+    /** The one ADB-capable USB device, or null after saying what is wrong. */
+    private UsbDevice cableDevice(boolean explain) {
+        boolean somethingAttached = false;
+        for (UsbDevice d : usbManager.getDeviceList().values()) {
+            somethingAttached = true;
+            if (UsbAdbTransport.findAdbInterface(d) != null) {
+                return d;
+            }
+        }
+        if (explain) {
+            if (somethingAttached) {
+                setStatus(HomeScreen.ERROR, "Conectado, pero sin depuración USB",
+                        "Actívala en las opciones de desarrollador del principal (en Samsung, apaga el Bloqueador automático).");
+            } else {
+                setStatus(HomeScreen.ERROR, "No encuentro el teléfono principal",
+                        "Revisa que el cable transmita datos. Con USB-C a USB-C, en Ajustes, Dispositivos conectados, "
+                                + "USB, elige «USB controlado por: Este dispositivo».");
+            }
+        }
+        return null;
+    }
+
+    /** Runs {@code action} with the USB permission, asking for it first if needed. */
+    private boolean withUsbPermission(UsbDevice device, int action) {
+        if (usbManager.hasPermission(device)) {
+            return true;
+        }
+        pendingAction = action;
+        Intent i = new Intent(ACTION_USB_PERMISSION);
+        i.setPackage(getPackageName());
+        PendingIntent pi = PendingIntent.getBroadcast(this, 0, i, PendingIntent.FLAG_UPDATE_CURRENT);
+        usbManager.requestPermission(device, pi);
+        setStatus(HomeScreen.WORKING, "Acepta el permiso de USB", "Aparece en esta pantalla.");
+        return false;
+    }
+
+    private void prepareWireless() {
+        if (displayMode || wirelessBusy) {
+            return;
+        }
+        UsbDevice device = cableDevice(true);
+        if (device != null && withUsbPermission(device, ACTION_PREPARE_WIRELESS)) {
+            runWirelessTask(device, true);
+        }
+    }
+
+    /** By cable if it is connected, otherwise by the network itself. */
+    private void stopWireless() {
+        if (displayMode || wirelessBusy) {
+            return;
+        }
+        UsbDevice device = cableDevice(false);
+        if (device == null) {
+            runWirelessTask(null, false);
+        } else if (withUsbPermission(device, ACTION_STOP_WIRELESS)) {
+            runWirelessTask(device, false);
+        }
+    }
+
+    /**
+     * "adb tcpip 5555" (enable) or "adb usb" (disable), from this phone. Enabling also notes where
+     * the main phone can be found: its own hotspot and its wifi, as "ip" lists them.
+     */
+    private void runWirelessTask(final UsbDevice device, final boolean enable) {
+        if (wirelessBusy) {
+            return;
+        }
+        wirelessBusy = true;
+        probeGeneration++;
+        setStatus(HomeScreen.WORKING, enable ? "Preparando el principal" : "Apagando la escucha por red",
+                device != null ? "Por cable, unos segundos." : "Por la red, unos segundos.");
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                int kind = HomeScreen.OK;
+                String title;
+                String detail;
+                AdbConnection c = null;
+                try {
+                    AdbTransport transport = device != null ? UsbAdbTransport.open(usbManager, device)
+                            : WirelessLink.connect(MainActivity.this,
+                            WirelessLink.candidates(MainActivity.this, prefs), 1500);
+                    KeystoreAdbSigner signer = KeystoreAdbSigner.loadOrCreate("PantallaDual@" + Build.MODEL);
+                    c = AdbConnection.connect(transport, signer, new AdbConnection.AuthListener() {
+                        @Override
+                        public void onAuthorizationRequested() {
+                            ui.post(new Runnable() {
+                                @Override
+                                public void run() {
+                                    setStatus(HomeScreen.WORKING, "Acepta la depuración en el principal",
+                                            "Marca «Permitir siempre» y toca Permitir.");
+                                }
+                            });
+                        }
+                    }, 120000);
+                    if (enable) {
+                        List<Wireless.Address> addresses = Wireless.none();
+                        try {
+                            addresses = Wireless.parseAddresses(
+                                    AdbServices.shell(c, Wireless.ADDRESSES_COMMAND, 64 * 1024));
+                        } catch (IOException e) {
+                            // without the list, this phone's gateway is still worth a try
+                        }
+                        String answer = AdbServices.tcpip(c, SocketTransport.DEFAULT_PORT);
+                        if (!AdbServices.confirmedRestart(answer)) {
+                            throw new IOException(answer.trim().isEmpty()
+                                    ? "El principal no confirmó el cambio." : answer.trim());
+                        }
+                        WirelessLink.save(prefs, addresses);
+                        title = "Listo para usar sin cable";
+                        detail = addresses.isEmpty()
+                                ? "No vi su wifi ni su punto de acceso: enciende el punto de acceso del principal y "
+                                + "conecta este teléfono ahí. Ya puedes quitar el cable."
+                                : "El principal escucha en " + Wireless.describe(addresses)
+                                + ". Ya puedes quitar el cable; deja de escuchar cuando lo reinicies.";
+                    } else {
+                        AdbServices.usb(c);
+                        WirelessLink.forget(prefs);
+                        title = "El principal ya no escucha por red";
+                        detail = "Para volver a usarlo sin cable, prepáralo otra vez por cable.";
+                    }
+                } catch (Exception e) {
+                    kind = HomeScreen.ERROR;
+                    title = enable ? "No se pudo preparar el principal" : "No se pudo apagar la escucha por red";
+                    detail = e.getMessage() != null ? e.getMessage() : e.toString();
+                    if (!enable && device == null) {
+                        detail += " Si no lo encuentras, reinicia el principal: eso también la apaga.";
+                    }
+                } finally {
+                    if (c != null) {
+                        c.close(); // adbd is restarting anyway
+                    }
+                }
+                final int k = kind;
+                final String t1 = title;
+                final String t2 = detail;
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        wirelessBusy = false;
+                        if (home != null && !displayMode) {
+                            refreshConnectionStatus(); // the info line and the links
+                            probeGeneration++; // keep the result below on screen
+                            home.setStatus(k, t1, t2);
+                        }
+                    }
+                });
+            }
+        }, "wireless-setup");
+        t.setDaemon(true);
+        t.start();
     }
 
     private void refreshServerStatus() {
@@ -459,44 +811,33 @@ public final class MainActivity extends Activity {
             setStatus(HomeScreen.ERROR, "Falta el servidor de scrcpy", "Descárgalo con el botón «Descargar», aquí abajo.");
             return;
         }
-        UsbDevice device = null;
-        boolean somethingAttached = false;
-        for (UsbDevice d : usbManager.getDeviceList().values()) {
-            somethingAttached = true;
-            if (UsbAdbTransport.findAdbInterface(d) != null) {
-                device = d;
-                break;
+        if (WirelessLink.isWireless(prefs)) {
+            if (wirelessBusy) {
+                return;
             }
-        }
-        if (device == null) {
-            if (somethingAttached) {
-                setStatus(HomeScreen.ERROR, "Conectado, pero sin depuración USB",
-                        "Actívala en las opciones de desarrollador del principal (en Samsung, apaga el Bloqueador automático).");
-            } else {
-                setStatus(HomeScreen.ERROR, "No encuentro el teléfono principal",
-                        "Revisa que el cable transmita datos. Con USB-C a USB-C, en Ajustes, Dispositivos conectados, "
-                                + "USB, elige «USB controlado por: Este dispositivo».");
+            if (cableDevice(false) == null) {
+                emulatorMode = emulator;
+                beginSession(null);
+                return;
             }
-            return;
+            // The cable is still connected (just after preparing, say): it is the better link.
         }
-        if (usbManager.hasPermission(device)) {
+        UsbDevice device = cableDevice(true);
+        if (device != null && withUsbPermission(device, emulator ? ACTION_EMULATOR : ACTION_EXTENDED)) {
             emulatorMode = emulator;
             beginSession(device);
-        } else {
-            pendingEmulatorMode = emulator;
-            Intent i = new Intent(ACTION_USB_PERMISSION);
-            i.setPackage(getPackageName());
-            PendingIntent pi = PendingIntent.getBroadcast(this, 0, i, PendingIntent.FLAG_UPDATE_CURRENT);
-            usbManager.requestPermission(device, pi);
-            setStatus(HomeScreen.WORKING, "Acepta el permiso de USB", "Aparece en esta pantalla.");
         }
     }
 
     // ------------------------------------------------------------------ session
 
+    /** {@code device} is the USB cable, or null to go by the network. */
     private void beginSession(final UsbDevice device) {
         final int generation = ++sessionGeneration;
         mainModel = "";
+        sessionOverUsb = device != null;
+        physicalPad.reset();
+        lastPadReport = null;
         DisplayMetrics m = new DisplayMetrics();
         getWindowManager().getDefaultDisplay().getRealMetrics(m);
         int shortSide = Math.min(m.widthPixels, m.heightPixels);
@@ -504,10 +845,20 @@ public final class MainActivity extends Activity {
 
         final ScrcpySession.Config config = new ScrcpySession.Config();
         config.dpi = m.densityDpi;
-        padMode = emulatorMode && prefs.getBoolean(PREF_PAD, true);
-        final boolean withPad = padMode;
+        // A gamepad on this phone (the Moto Gamepad, for one) takes the place of the on-screen controls.
+        physicalPadMode = emulatorMode && hasPhysicalGamepad();
+        padMode = emulatorMode && !physicalPadMode && prefs.getBoolean(PREF_PAD, true);
+        final boolean withPad = padMode || physicalPadMode;
+        if (!sessionOverUsb) {
+            config.bitRate = 6000000; // less to carry over wifi, and less delay when the signal dips
+        }
         if (emulatorMode) {
-            if (padMode) {
+            if (physicalPadMode) {
+                // 4:3 like the bottom screen, as tall as this screen; multiples of 32 suit the encoder.
+                int w = Math.min(longSide, shortSide * 4 / 3) / 32 * 32;
+                config.width = w;
+                config.height = w * 3 / 4;
+            } else if (padMode) {
                 // 4:3 like the 3DS/DS bottom screen, sized to the space between the controls.
                 int[] size = PadLayout.videoSize(longSide, shortSide);
                 config.width = size[0];
@@ -528,7 +879,8 @@ public final class MainActivity extends Activity {
         }
 
         showDisplay();
-        showOverlay("Conectando con el teléfono principal...");
+        showOverlay(sessionOverUsb ? "Conectando con el teléfono principal..."
+                : "Buscando al teléfono principal en la red...");
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -543,7 +895,16 @@ public final class MainActivity extends Activity {
         ScrcpySession newPadSession = null;
         Controller newPadController = null;
         try {
-            AdbTransport transport = UsbAdbTransport.open(usbManager, device);
+            AdbTransport transport;
+            if (device != null) {
+                transport = UsbAdbTransport.open(usbManager, device);
+            } else {
+                WirelessLink.Wifi wifi = WirelessLink.wifi(this);
+                sessionNetwork = wifi != null ? wifi.network : null;
+                SocketTransport socket = WirelessLink.connect(this, WirelessLink.candidates(this, prefs), 1500);
+                overlay(generation, "Conectando con el teléfono principal en " + socket.remoteAddress() + "...");
+                transport = socket;
+            }
             KeystoreAdbSigner signer = KeystoreAdbSigner.loadOrCreate("PantallaDual@" + Build.MODEL);
             connection = AdbConnection.connect(transport, signer, new AdbConnection.AuthListener() {
                 @Override
@@ -629,10 +990,9 @@ public final class MainActivity extends Activity {
                     padSession = ps;
                     padController = pc;
                     if (pc != null) {
-                        if (padView != null) {
-                            // Fingers may already be on the controls.
-                            pc.send(ControlMessages.uhidInput(HidGamepad.HID_ID, padView.currentReport()));
-                        }
+                        // Fingers or buttons may already be down.
+                        lastPadReport = null;
+                        sendPadReport(null);
                         checkPadAlive(generation, ps);
                     } else if (padError != null) {
                         Toast.makeText(MainActivity.this, "Los controles no se pudieron activar: " + padError,
@@ -657,6 +1017,9 @@ public final class MainActivity extends Activity {
                     dec.start();
                     showOverlay(!emulatorMode
                             ? "Pantalla lista. Toca ··· y luego Apps para abrir aquí una app del teléfono principal."
+                            : pc != null && physicalPadMode
+                            ? "Listo. Abre el emulador en " + name + ": la pantalla de abajo aparecerá aquí. "
+                            + "El mando de este teléfono ya funciona como un mando conectado al principal."
                             : pc != null
                             ? "Listo. Abre el emulador en " + name + ": la pantalla de abajo aparecerá aquí. "
                             + "Los controles ya funcionan como un mando conectado al teléfono principal."
@@ -836,6 +1199,9 @@ public final class MainActivity extends Activity {
         appsLoading = false;
         videoWidth = 0;
         videoHeight = 0;
+        physicalPad.reset();
+        lastPadReport = null;
+        sessionNetwork = null;
         if (dec != null) {
             dec.stop(); // before the surface goes away
         }
@@ -1102,10 +1468,7 @@ public final class MainActivity extends Activity {
 
         @Override
         public void onPadReport(byte[] report) {
-            Controller c = padController;
-            if (c != null) {
-                c.send(ControlMessages.uhidInput(HidGamepad.HID_ID, report));
-            }
+            sendPadReport(report);
         }
 
         @Override
@@ -1123,6 +1486,110 @@ public final class MainActivity extends Activity {
             toggleToolbar();
         }
     };
+
+    /**
+     * One report for the virtual gamepad: the on-screen controls ({@code screen}, or their current
+     * state if null) together with the physical pad. Repeats are not sent.
+     */
+    private void sendPadReport(byte[] screen) {
+        Controller c = padController;
+        if (c == null) {
+            return;
+        }
+        byte[] base = screen != null ? screen : padView != null ? padView.currentReport() : HidGamepad.neutralReport();
+        byte[] report = HidGamepad.merge(base, physicalPad.report());
+        if (lastPadReport != null && Arrays.equals(lastPadReport, report)) {
+            return;
+        }
+        lastPadReport = report;
+        c.send(ControlMessages.uhidInput(HidGamepad.HID_ID, report));
+    }
+
+    /** A gamepad or joystick attached to this phone (not one of the system's virtual devices). */
+    private static boolean hasPhysicalGamepad() {
+        return physicalGamepadName() != null;
+    }
+
+    /** Its name ("Moto Gamepad", or empty if it has none), or null if there is no gamepad. */
+    static String physicalGamepadName() {
+        for (int id : InputDevice.getDeviceIds()) {
+            InputDevice d = InputDevice.getDevice(id);
+            if (d != null && !d.isVirtual() && isGamepad(d.getSources())) {
+                return d.getName() == null ? "" : d.getName().trim();
+            }
+        }
+        return null;
+    }
+
+    private static boolean isGamepad(int sources) {
+        return (sources & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+                || (sources & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK;
+    }
+
+    private static boolean fromGamepad(InputDevice device, int eventSource) {
+        return isGamepad(eventSource) || device != null && !device.isVirtual() && isGamepad(device.getSources());
+    }
+
+    /**
+     * Buttons of a gamepad on this phone, in emulator mode: they go to the main phone through the
+     * virtual gamepad. Taking them also keeps Android from turning B into Back and A into a tap.
+     */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (displayMode && emulatorMode && fromGamepad(event.getDevice(), event.getSource())) {
+            int code = event.getKeyCode();
+            if (PhysicalPad.isMenuKey(code)) {
+                if (event.getAction() == KeyEvent.ACTION_UP) {
+                    toggleToolbar();
+                }
+                return true;
+            }
+            if (event.getAction() == KeyEvent.ACTION_DOWN || event.getAction() == KeyEvent.ACTION_UP) {
+                // Held buttons also arrive as repeats: same state, and the report is not sent twice.
+                if (physicalPad.key(code, event.getAction() == KeyEvent.ACTION_DOWN)) {
+                    sendPadReport(null);
+                    return true;
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    /** Sticks, d-pad as a hat and analog triggers of a gamepad on this phone. */
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        if (displayMode && emulatorMode && event.getActionMasked() == MotionEvent.ACTION_MOVE
+                && (event.getSource() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) {
+            InputDevice d = event.getDevice();
+            // Right stick: Z/RZ on most pads, RX/RY on some.
+            boolean zStick = d == null || d.getMotionRange(MotionEvent.AXIS_Z, event.getSource()) != null;
+            physicalPad.axes(
+                    stick(event, d, MotionEvent.AXIS_X),
+                    stick(event, d, MotionEvent.AXIS_Y),
+                    stick(event, d, zStick ? MotionEvent.AXIS_Z : MotionEvent.AXIS_RX),
+                    stick(event, d, zStick ? MotionEvent.AXIS_RZ : MotionEvent.AXIS_RY),
+                    event.getAxisValue(MotionEvent.AXIS_HAT_X),
+                    event.getAxisValue(MotionEvent.AXIS_HAT_Y),
+                    Math.max(event.getAxisValue(MotionEvent.AXIS_LTRIGGER), event.getAxisValue(MotionEvent.AXIS_BRAKE)),
+                    Math.max(event.getAxisValue(MotionEvent.AXIS_RTRIGGER), event.getAxisValue(MotionEvent.AXIS_GAS)));
+            sendPadReport(null);
+            return true;
+        }
+        return super.dispatchGenericMotionEvent(event);
+    }
+
+    /** A stick axis with its dead zone: the device's own "flat" range, and never less than 8 %. */
+    private static float stick(MotionEvent event, InputDevice device, int axis) {
+        float value = event.getAxisValue(axis);
+        float flat = 0.08f;
+        if (device != null) {
+            InputDevice.MotionRange range = device.getMotionRange(axis, event.getSource());
+            if (range != null) {
+                flat = Math.max(flat, range.getFlat());
+            }
+        }
+        return Math.abs(value) > flat ? value : 0f;
+    }
 
     private static int clamp(float value, int size) {
         return (int) Math.max(0f, Math.min(value, size - 1));

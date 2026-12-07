@@ -39,6 +39,9 @@ public final class HidGamepad {
     public static final int BUTTON_R2 = 1 << 9;     // HID button 10 -> BTN_TR2    -> KEYCODE_BUTTON_R2
     public static final int BUTTON_SELECT = 1 << 10; // HID button 11 -> BTN_SELECT -> KEYCODE_BUTTON_SELECT
     public static final int BUTTON_START = 1 << 11;  // HID button 12 -> BTN_START  -> KEYCODE_BUTTON_START
+    public static final int BUTTON_MODE = 1 << 12;   // HID button 13 -> BTN_MODE   -> KEYCODE_BUTTON_MODE
+    public static final int BUTTON_THUMBL = 1 << 13; // HID button 14 -> BTN_THUMBL -> KEYCODE_BUTTON_THUMBL
+    public static final int BUTTON_THUMBR = 1 << 14; // HID button 15 -> BTN_THUMBR -> KEYCODE_BUTTON_THUMBR
 
     /** Hat switch values: 0 is the null state (centered), then clockwise from up. */
     public static final int HAT_CENTER = 0;
@@ -111,6 +114,29 @@ public final class HidGamepad {
 
     public static byte[] neutralReport() {
         return report(0, HAT_CENTER, 0f, 0f, 0f, 0f);
+    }
+
+    /**
+     * One report from two sources, the on-screen controls and a physical gamepad: buttons pressed on
+     * either, the physical d-pad when it is pressed, and for each axis whichever is further from center.
+     */
+    public static byte[] merge(byte[] screen, byte[] physical) {
+        byte[] r = screen.clone();
+        for (int offset = 0; offset < 8; offset += 2) {
+            int a = get16(screen, offset);
+            int b = get16(physical, offset);
+            if (Math.abs(b - 32768) > Math.abs(a - 32768)) {
+                put16(r, offset, b);
+            }
+        }
+        put16(r, 8, get16(screen, 8) | get16(physical, 8));
+        int hat = physical[10] & 0x0f;
+        r[10] = (byte) (hat != HAT_CENTER ? hat : screen[10] & 0x0f);
+        return r;
+    }
+
+    static int get16(byte[] b, int offset) {
+        return (b[offset] & 0xff) | (b[offset + 1] & 0xff) << 8;
     }
 
     /** -1..1 to 0..65535 with 0 at 32768. */

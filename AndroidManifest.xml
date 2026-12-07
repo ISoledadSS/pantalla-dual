@@ -7,8 +7,11 @@
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="28" />
 
     <uses-feature android:name="android.hardware.usb.host" android:required="true" />
-    <!-- Only used once, to download the official scrcpy server (verified by SHA-256). -->
+    <!-- To download the official scrcpy server once (verified by SHA-256), and for the wireless
+         link with the main phone, which stays on the local network. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- To find this phone's wifi and its gateway (the main phone, on its own hotspot). -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Short buzz when a virtual button is pressed (can be turned off on the first page). -->
     <uses-permission android:name="android.permission.VIBRATE" />
 

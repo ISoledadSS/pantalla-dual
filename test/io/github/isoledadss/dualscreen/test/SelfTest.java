@@ -23,13 +23,16 @@ import javax.crypto.Cipher;
 
 import io.github.isoledadss.dualscreen.adb.AdbConnection;
 import io.github.isoledadss.dualscreen.adb.AdbProtocol;
+import io.github.isoledadss.dualscreen.adb.AdbServices;
 import io.github.isoledadss.dualscreen.adb.AdbSigner;
 import io.github.isoledadss.dualscreen.adb.AdbSync;
 import io.github.isoledadss.dualscreen.adb.AdbTransport;
 import io.github.isoledadss.dualscreen.adb.BulkTransport;
+import io.github.isoledadss.dualscreen.adb.SocketTransport;
 import io.github.isoledadss.dualscreen.pad.HidGamepad;
 import io.github.isoledadss.dualscreen.pad.PadLayout;
 import io.github.isoledadss.dualscreen.pad.PadTouchTracker;
+import io.github.isoledadss.dualscreen.pad.PhysicalPad;
 import io.github.isoledadss.dualscreen.scrcpy.DeviceInfo;
 import io.github.isoledadss.dualscreen.video.VideoChecks;
 import io.github.isoledadss.dualscreen.scrcpy.AppListParser;
@@ -37,6 +40,7 @@ import io.github.isoledadss.dualscreen.scrcpy.ControlMessages;
 import io.github.isoledadss.dualscreen.scrcpy.Controller;
 import io.github.isoledadss.dualscreen.scrcpy.ScrcpySession;
 import io.github.isoledadss.dualscreen.scrcpy.VideoPacketReader;
+import io.github.isoledadss.dualscreen.scrcpy.Wireless;
 
 /** Runs the host-side protocol code against FakeAdbd. Exits with status 1 on failure. */
 public final class SelfTest {
@@ -54,7 +58,10 @@ public final class SelfTest {
         testDsLayout();
         testDeviceInfo();
         VideoChecks.run(SelfTest::check);
+        testWirelessAddresses();
+        testPhysicalPad();
         testEndToEnd();
+        testWirelessServices();
         testUsb();
         System.out.println("OK: " + checks + " comprobaciones");
     }
@@ -451,6 +458,101 @@ public final class SelfTest {
         };
     }
 
+    private static void testWirelessAddresses() {
+        List<Wireless.Address> a = Wireless.parseAddresses(FakeAdbd.IP_ADDRESSES);
+        check(a.size() == 2, "red: solo wifi y punto de acceso, sin lo ni datos móviles (" + a.size() + ")");
+        check(a.get(0).iface.equals("wlan0") && a.get(0).ip.equals("192.168.1.75") && a.get(0).prefix == 24,
+                "red: wlan0 192.168.1.75/24");
+        check(a.get(1).isHotspot() && a.get(1).ip.equals("192.168.43.1"), "red: swlan0 es el punto de acceso");
+        check(!a.get(0).isHotspot() && a.get(0).kind().equals("wifi"), "red: wlan0 es wifi");
+        List<Wireless.Address> back = Wireless.decode(Wireless.encode(a));
+        check(back.size() == 2 && back.get(1).iface.equals("swlan0") && back.get(1).prefix == 24,
+                "red: guardar y leer las direcciones");
+        check(Wireless.decode("basura,otra cosa,wlan0 1.2.3/24,wlan0 300.1.1.1/24").isEmpty(),
+                "red: entradas dañadas se ignoran");
+        check(Wireless.parseAddresses("3: wlan0@if5    inet 10.0.0.7/16 scope global wlan0").get(0).ip.equals("10.0.0.7"),
+                "red: interfaz con @");
+        check(Wireless.parseAddresses("5: wlan0    inet 169.254.3.4/16 scope link wlan0").isEmpty(),
+                "red: sin direcciones de enlace local");
+
+        // On the main phone's hotspot: its address there first (it is also the gateway), then the rest.
+        List<String> hotspot = Wireless.candidates(a, new Wireless.LocalNetwork("192.168.43.23", 24, "192.168.43.1"));
+        check(hotspot.equals(Arrays.asList("192.168.43.1", "192.168.1.75")), "red: en el punto de acceso " + hotspot);
+        // Both on the same home wifi: the main phone's wifi address, then the router, then the hotspot.
+        List<String> home = Wireless.candidates(a, new Wireless.LocalNetwork("192.168.1.40", 24, "192.168.1.254"));
+        check(home.equals(Arrays.asList("192.168.1.75", "192.168.1.254", "192.168.43.1")), "red: en el mismo wifi " + home);
+        check(Wireless.candidates(a, null).equals(Arrays.asList("192.168.1.75", "192.168.43.1")), "red: sin wifi aquí");
+        // Never prepared over the cable, but on its hotspot: the gateway alone.
+        check(Wireless.candidates(new ArrayList<Wireless.Address>(),
+                new Wireless.LocalNetwork("192.168.43.23", 24, "192.168.43.1")).equals(Arrays.asList("192.168.43.1")),
+                "red: solo la puerta de enlace");
+        check(Wireless.describe(a).equals("192.168.1.75 (wifi) y 192.168.43.1 (punto de acceso)"),
+                "red: descripción " + Wireless.describe(a));
+        check(Wireless.sameSubnet("10.1.2.3", "10.1.9.9", 16) && !Wireless.sameSubnet("10.1.2.3", "10.2.2.3", 16)
+                && Wireless.sameSubnet("1.2.3.4", "9.9.9.9", 0) && !Wireless.sameSubnet("1.2.3.4", "1.2.3.5", 32),
+                "red: subredes");
+    }
+
+    private static void testPhysicalPad() {
+        PhysicalPad p = new PhysicalPad();
+        check(p.key(PhysicalPad.KEYCODE_BUTTON_A, true) && p.buttons() == HidGamepad.BUTTON_A, "mando físico: A");
+        p.key(PhysicalPad.KEYCODE_BUTTON_THUMBL, true);
+        check(p.buttons() == (HidGamepad.BUTTON_A | HidGamepad.BUTTON_THUMBL), "mando físico: clic del stick izquierdo");
+        p.key(PhysicalPad.KEYCODE_BUTTON_A, false);
+        p.key(PhysicalPad.KEYCODE_BUTTON_THUMBL, false);
+        check(p.buttons() == 0, "mando físico: soltar");
+        check(!p.key(PhysicalPad.KEYCODE_BUTTON_MODE, true) && PhysicalPad.isMenuKey(PhysicalPad.KEYCODE_BUTTON_MODE),
+                "mando físico: Home abre el menú, no va al principal");
+        check(!p.key(4, true), "mando físico: Atrás no es del mando");
+        p.key(PhysicalPad.KEYCODE_DPAD_UP, true);
+        p.key(PhysicalPad.KEYCODE_DPAD_RIGHT, true);
+        check(p.hat() == HidGamepad.HAT_UP_RIGHT, "mando físico: cruceta en diagonal");
+        p.key(PhysicalPad.KEYCODE_DPAD_DOWN, true);
+        check(p.hat() == HidGamepad.HAT_RIGHT, "mando físico: arriba y abajo se anulan");
+        p.reset();
+        p.axes(0f, 0f, 0f, 0f, -1f, 0f, 0f, 0f);
+        check(p.hat() == HidGamepad.HAT_LEFT, "mando físico: cruceta como eje");
+        p.axes(0.5f, -1f, 0f, 0f, 0f, 1f, 0.7f, 0.2f);
+        byte[] r = p.report();
+        check(p.hat() == HidGamepad.HAT_DOWN && p.buttons() == HidGamepad.BUTTON_L2, "mando físico: gatillo analógico como L2");
+        check(Arrays.equals(r, HidGamepad.report(HidGamepad.BUTTON_L2, HidGamepad.HAT_DOWN, 0.5f, -1f, 0f, 0f)),
+                "mando físico: reporte");
+
+        byte[] screen = HidGamepad.report(HidGamepad.BUTTON_A, HidGamepad.HAT_UP, 0.3f, 0f, 0f, 0f);
+        byte[] physical = HidGamepad.report(HidGamepad.BUTTON_B, HidGamepad.HAT_CENTER, -0.9f, 0.1f, 0f, 0f);
+        check(Arrays.equals(HidGamepad.merge(screen, physical),
+                HidGamepad.report(HidGamepad.BUTTON_A | HidGamepad.BUTTON_B, HidGamepad.HAT_UP, -0.9f, 0.1f, 0f, 0f)),
+                "mando físico: se suma a los controles en pantalla");
+        byte[] dpad = HidGamepad.report(0, HidGamepad.HAT_LEFT, 0f, 0f, 0f, 0f);
+        check(HidGamepad.merge(screen, dpad)[10] == HidGamepad.HAT_LEFT, "mando físico: su cruceta manda");
+        check(Arrays.equals(HidGamepad.merge(HidGamepad.neutralReport(), HidGamepad.neutralReport()),
+                HidGamepad.neutralReport()), "mando físico: neutro con neutro");
+    }
+
+    private static void testWirelessServices() throws Exception {
+        AdbSigner signer = newSigner();
+        FakeAdbd device = new FakeAdbd();
+        device.serveOnce();
+        SocketTransport t = SocketTransport.connect("127.0.0.1", device.port(), 2000);
+        check(t.remoteAddress().equals("127.0.0.1"), "red: dirección del otro lado");
+        AdbConnection adb = AdbConnection.connect(t, signer, null, 10000);
+        List<Wireless.Address> a = Wireless.parseAddresses(AdbServices.shell(adb, Wireless.ADDRESSES_COMMAND, 64 * 1024));
+        check(a.size() == 2, "red: direcciones leídas por adb");
+        String answer = AdbServices.tcpip(adb, SocketTransport.DEFAULT_PORT);
+        check(AdbServices.confirmedRestart(answer) && device.services.contains("tcpip:5555"),
+                "red: adb tcpip 5555 (" + answer + ")");
+        check(AdbServices.confirmedRestart(AdbServices.usb(adb)) && device.services.contains("usb:"),
+                "red: adb usb de vuelta");
+        check(!AdbServices.confirmedRestart("") && !AdbServices.confirmedRestart(null), "red: sin confirmación");
+        adb.close();
+        try {
+            SocketTransport.connect("127.0.0.1", 1, 1000).close();
+            check(false, "red: puerto cerrado debería fallar");
+        } catch (IOException expected) {
+            check(true, "red: puerto cerrado falla rápido");
+        }
+    }
+
     private static void testEndToEnd() throws Exception {
         AdbSigner signer = newSigner();
         FakeAdbd device = new FakeAdbd();
@@ -756,37 +858,6 @@ public final class SelfTest {
         @Override
         public void close() {
             pipe.close();
-        }
-    }
-
-    static final class SocketTransport implements AdbTransport {
-        private final Socket socket;
-        private final DataInputStream in;
-        private final OutputStream out;
-
-        SocketTransport(Socket socket) throws IOException {
-            this.socket = socket;
-            this.in = new DataInputStream(socket.getInputStream());
-            this.out = socket.getOutputStream();
-        }
-
-        @Override
-        public void readFully(byte[] buffer, int offset, int length) throws IOException {
-            in.readFully(buffer, offset, length);
-        }
-
-        @Override
-        public void write(byte[] header, byte[] payload, int offset, int length) throws IOException {
-            out.write(header);
-            if (length > 0) {
-                out.write(payload, offset, length);
-            }
-            out.flush();
-        }
-
-        @Override
-        public void close() throws IOException {
-            socket.close();
         }
     }
 }
