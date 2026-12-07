@@ -247,7 +247,9 @@ public final class PadTouchTracker {
             zone = ZONE_DPAD;
         }
         if (l.hasCStick) {
-            d = distance(x, y, l.cStickX, l.cStickY) / (CSTICK_REACH * l.cStickR);
+            // The small C-Stick catches from further out; the controller's right stick is full size.
+            float reach = l.style == PadLayout.STYLE_CONTROLLER ? STICK_REACH : CSTICK_REACH;
+            d = distance(x, y, l.cStickX, l.cStickY) / (reach * l.cStickR);
             if (d <= 1f && d < best) {
                 best = d;
                 zone = ZONE_CSTICK;

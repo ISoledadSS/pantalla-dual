@@ -32,14 +32,15 @@ import io.github.isoledadss.dualscreen.pad.PadLayout;
 
 /**
  * The first screen, laid out like a printed page: the mark and the name over a rule, the
- * connection status and how to connect (cable or wireless), the two modes as a list, the
+ * connection status and how to connect (cable or wireless), the three modes as a list, the
  * settings as rows and the help as links that unfold. No cards: only type, thin lines and one
  * blue for what can be touched.
  */
 final class HomeScreen {
 
     interface Actions {
-        void onStartMode(boolean emulator);
+        /** MainActivity.MODE_EMULATOR, MODE_CONTROLLER or MODE_EXTENDED. */
+        void onStartMode(int mode);
 
         void onDownloadServer();
 
@@ -84,7 +85,7 @@ final class HomeScreen {
             + "4. Elige un modo. La primera vez, acepta aquí el permiso USB y, en el principal, marca «Permitir "
             + "siempre» y toca «Permitir».\n\n"
             + "Durante el uso, el botón Atrás de este teléfono es el Atrás del principal en pantalla extendida; en "
-            + "modo emulador abre el menú, igual que el botón ···.";
+            + "el modo emulador y en el modo mando abre el menú, igual que el botón ···.";
 
     private static final String HELP_WIRELESS = "Sirve cuando el cable no puede ir en este teléfono, como con el "
             + "Moto Gamepad puesto, que tapa su puerto USB. Usa la depuración inalámbrica del principal (Android 11 "
@@ -102,7 +103,10 @@ final class HomeScreen {
             + "no, enciéndela con su mosaico de ajustes rápidos (Opciones de desarrollador, mosaicos para "
             + "desarrolladores). Si pasa una semana sin usarlo, el principal olvida este teléfono y hay que "
             + "emparejar otra vez. La imagen va directo de un teléfono al otro, sin pasar por internet, aunque con "
-            + "algo más de retraso que por cable.";
+            + "algo más de retraso que por cable. El retraso es menor en el punto de acceso de este teléfono que en "
+            + "un módem (un salto por el aire en vez de dos) y en 5 GHz que en 2.4 GHz.\n\n"
+            + "En el modo mando por wifi, este teléfono manda señales cortas cada 40 ms para que el wifi del "
+            + "principal no se duerma entre botón y botón; gasta un poco más de batería.";
 
     private static final String HELP_EMULATORS = "Azahar (3DS): en Ajustes, Diseño, elige «Single Screen» para la "
             + "pantalla horizontal y «Bottom Screen» para la pantalla secundaria. Para los controles: Ajustes, "
@@ -110,7 +114,11 @@ final class HomeScreen {
             + "asigna cada botón tocándolo aquí. Luego, en el menú del juego, apaga «Mostrar superposición de "
             + "controles».\n\n"
             + "melonDS con doble pantalla (DS): elige «Internal: Top, External: Bottom», usa el diseño DS y asigna "
-            + "cada botón en su configuración de entrada.";
+            + "cada botón en su configuración de entrada.\n\n"
+            + "Modo mando: el principal ve un control llamado «Pantalla Dual control virtual», con dos sticks, "
+            + "cruceta, A, B, X, Y, L, R, ZL, ZR, L3, R3, SELECT, START y HOME. En cada emulador, abre su "
+            + "configuración de controles, elige ese control si pregunta cuál, y asigna cada botón tocándolo aquí. "
+            + "Ese nombre no cambia, así que la asignación se guarda para la próxima vez.";
 
     private static final String HELP_MAIN = "Aquí no hace falta la app. Activa la depuración USB en este teléfono "
             + "y conecta el otro, el que tiene la app, con el adaptador OTG.";
@@ -186,8 +194,8 @@ final class HomeScreen {
         rule.setBackgroundColor(p.text);
         page.addView(rule, margins(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)),
                 0, 18, 0, 18));
-        page.addView(paragraph("Usa este teléfono como segunda pantalla de otro Android, por cable USB o por wifi.",
-                p.text));
+        page.addView(paragraph("Usa este teléfono como segunda pantalla o como control de otro Android, por cable USB "
+                + "o por wifi.", p.text));
 
         page.addView(status(), margins(matchWrap(), 0, 20, 0, 0));
         serverSection = serverSection();
@@ -203,10 +211,14 @@ final class HomeScreen {
 
         page.addView(paragraph("Elige un modo.", p.text), margins(matchWrap(), 0, 28, 0, 4));
         page.addView(modeRow(Drawings.EMULATOR, "Modo emulador",
-                "La pantalla de abajo de Azahar o melonDS, con controles.", true));
+                "La pantalla de abajo de Azahar o melonDS, con controles.", MainActivity.MODE_EMULATOR));
+        page.addView(divider(), margins(lineParams(), 70, 0, 0, 0));
+        page.addView(modeRow(Drawings.CONTROLLER, "Modo mando",
+                "Este teléfono como control del principal, para cualquier emulador o juego.",
+                MainActivity.MODE_CONTROLLER));
         page.addView(divider(), margins(lineParams(), 70, 0, 0, 0));
         page.addView(modeRow(Drawings.EXTENDED, "Pantalla extendida",
-                "Abre aquí apps del teléfono principal.", false));
+                "Abre aquí apps del teléfono principal.", MainActivity.MODE_EXTENDED));
         page.addView(divider(), lineParams());
 
         page.addView(heading("Controles"));
@@ -217,8 +229,7 @@ final class HomeScreen {
         setGamepad(null);
         final View layoutRow = layoutRow();
         final View vibrateRow = checkRow("Vibrar al pulsar", null, MainActivity.PREF_VIBRATE, true, null);
-        padDependent.add(layoutRow);
-        padDependent.add(vibrateRow);
+        padDependent.add(layoutRow); // vibration also serves the controller mode
         page.addView(checkRow("Controles en pantalla", "Un mando alrededor de la pantalla de abajo, en el modo "
                 + "emulador.", MainActivity.PREF_PAD, true, new FlatCheckbox.Listener() {
                     @Override
@@ -234,15 +245,15 @@ final class HomeScreen {
         updatePadDependent(prefs.getBoolean(MainActivity.PREF_PAD, true));
 
         page.addView(heading("Avanzado"));
-        page.addView(checkRow("Estadísticas de video", "Cuadros por segundo, latencia del decodificador y bitrate.",
-                MainActivity.PREF_STATS, false, null));
+        page.addView(checkRow("Estadísticas", "Cuadros por segundo, tiempo del decodificador, bitrate e ida y "
+                + "vuelta por la red.", MainActivity.PREF_STATS, false, null));
         page.addView(divider(), lineParams());
 
         page.addView(heading("Antes de empezar"));
         page.addView(paragraph(BEFORE, p.text), margins(matchWrap(), 0, 0, 0, 6));
         page.addView(unfolding("Ver cómo conectar los teléfonos", HELP_CONNECT, p.text, null));
         page.addView(unfolding("Usar sin cable", HELP_WIRELESS, p.text, null));
-        page.addView(unfolding("Configurar Azahar y melonDS", HELP_EMULATORS, p.text, null));
+        page.addView(unfolding("Configurar los emuladores", HELP_EMULATORS, p.text, null));
         TextView developer = secondaryButton("Abrir opciones de desarrollador");
         developer.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -431,7 +442,7 @@ final class HomeScreen {
         return section;
     }
 
-    private View modeRow(int drawing, String title, String detail, final boolean emulator) {
+    private View modeRow(int drawing, String title, String detail, final int mode) {
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -442,12 +453,12 @@ final class HomeScreen {
         row.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                actions.onStartMode(emulator);
+                actions.onStartMode(mode);
             }
         });
 
         ImageView picture = new ImageView(activity);
-        picture.setImageDrawable(Drawings.mode(drawing, p, drawing == Drawings.EMULATOR ? dp(52) : dp(29)));
+        picture.setImageDrawable(Drawings.mode(drawing, p, drawing == Drawings.EXTENDED ? dp(29) : dp(52)));
         picture.setScaleType(ImageView.ScaleType.CENTER);
         picture.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         row.addView(picture, new LinearLayout.LayoutParams(dp(52), ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -626,8 +637,8 @@ final class HomeScreen {
         row.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         gamepadName = text("", 17, p.text, REGULAR);
         row.addView(gamepadName);
-        TextView d = text("En el modo emulador se usa en lugar de los controles en pantalla.", 15, p.text2,
-                REGULAR);
+        TextView d = text("En el modo emulador se usa en lugar de los controles en pantalla; en el modo mando, "
+                + "junto con ellos.", 15, p.text2, REGULAR);
         d.setPadding(0, dp(2), 0, 0);
         row.addView(d);
         return row;

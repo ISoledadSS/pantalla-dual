@@ -13,13 +13,14 @@ import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 
 /**
- * The app's drawings: the mark, the two mode pictures and the small marks of the lists.
+ * The app's drawings: the mark, the three mode pictures and the small marks of the lists.
  * Each one is drawn on its own grid and scaled to its bounds, so it stays sharp at any size.
  */
 final class Drawings {
 
     static final int EMULATOR = 0;
     static final int EXTENDED = 1;
+    static final int CONTROLLER = 2;
 
     private Drawings() {
     }
@@ -32,7 +33,10 @@ final class Drawings {
         return new Mark(p.text, p.accent, p.bg, widthPx);
     }
 
-    /** The mode pictures, in the proportions of a phone: landscape with controls, or portrait with an app. */
+    /**
+     * The mode pictures, in the proportions of a phone: landscape with controls around a screen,
+     * landscape that is all controller, or portrait with an app.
+     */
     static Drawable mode(int which, Palette p, int widthPx) {
         return new Mode(which, p, widthPx);
     }
@@ -169,7 +173,7 @@ final class Drawings {
         private final Palette p;
 
         Mode(int which, Palette p, int widthPx) {
-            super(which == EMULATOR ? 100f : 56f, which == EMULATOR ? 56f : 100f, widthPx);
+            super(which == EXTENDED ? 56f : 100f, which == EXTENDED ? 100f : 56f, widthPx);
             this.which = which;
             this.p = p;
         }
@@ -199,6 +203,30 @@ final class Drawings {
                 // SELECT and START under the screen
                 rect(c, 38f, 43f, 47f, 46f);
                 rect(c, 53f, 43f, 62f, 46f);
+                stroke(p.text, 4.4f);
+                round(c, 2.3f, 2.3f, 97.7f, 53.7f, 6f);
+            } else if (which == CONTROLLER) {
+                fill(p.bg);
+                round(c, 2.3f, 2.3f, 97.7f, 53.7f, 6f);
+                // shoulder buttons along the top
+                fill(p.inkSoft);
+                rect(c, 10f, 9f, 27f, 12f);
+                rect(c, 73f, 9f, 90f, 12f);
+                // left stick above, d-pad further in
+                c.drawCircle(21f, 25f, 6.5f, paint);
+                fill(p.inkStrong);
+                rect(c, 30f, 36.7f, 43f, 41.3f);
+                rect(c, 34.2f, 32.5f, 38.8f, 45.5f);
+                // the four face buttons above, right stick further in
+                c.drawCircle(79f, 19.5f, 2.8f, paint);
+                c.drawCircle(79f, 30.5f, 2.8f, paint);
+                c.drawCircle(73.5f, 25f, 2.8f, paint);
+                c.drawCircle(84.5f, 25f, 2.8f, paint);
+                fill(p.inkSoft);
+                c.drawCircle(63.5f, 39f, 5.5f, paint);
+                // SELECT and START in the middle
+                rect(c, 42f, 22f, 48f, 25f);
+                rect(c, 52f, 22f, 58f, 25f);
                 stroke(p.text, 4.4f);
                 round(c, 2.3f, 2.3f, 97.7f, 53.7f, 6f);
             } else {

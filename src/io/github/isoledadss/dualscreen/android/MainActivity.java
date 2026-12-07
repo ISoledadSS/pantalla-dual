@@ -29,10 +29,12 @@ import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
 import android.net.Uri;
+import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.Editable;
 import android.text.InputFilter;
@@ -84,8 +86,9 @@ import io.github.isoledadss.dualscreen.scrcpy.VideoPacketReader;
 import io.github.isoledadss.dualscreen.scrcpy.Wireless;
 
 /**
- * Single screen app: a setup page, then a full-screen view of the main phone's virtual display.
- * Everything that touches USB or the network runs off the UI thread; results come back through {@link #ui}.
+ * Single screen app: a setup page, then a full-screen view of the main phone's virtual display, or,
+ * in controller mode, a full-screen gamepad for the main phone. Everything that touches USB or the
+ * network runs off the UI thread; results come back through {@link #ui}.
  */
 public final class MainActivity extends Activity {
 
@@ -96,6 +99,19 @@ public final class MainActivity extends Activity {
     private static final int ACTION_EMULATOR = 1;
     private static final int ACTION_PREPARE_WIRELESS = 2;
     private static final int ACTION_STOP_WIRELESS = 3;
+    private static final int ACTION_CONTROLLER = 4;
+
+    /** The three modes on the first page. */
+    static final int MODE_EXTENDED = 0;
+    static final int MODE_EMULATOR = 1;
+    static final int MODE_CONTROLLER = 2;
+
+    /**
+     * Controller mode over wifi: with no video going the other way, the main phone's wifi would doze
+     * between presses and hold the next one back until it wakes. A repeat of the last report this
+     * often keeps both radios awake; a repeated report changes nothing on the main phone.
+     */
+    private static final long HEARTBEAT_MS = 40;
 
     /** Dark surfaces over the video during a session. */
     // The session is always dark: the same surfaces as the dark theme of the first page.
@@ -136,6 +152,8 @@ public final class MainActivity extends Activity {
     // Session state; the generation number discards callbacks from finished sessions.
     private int sessionGeneration;
     private boolean emulatorMode;
+    /** Controller mode: no video, the whole screen is a gamepad for the main phone. */
+    private boolean controllerMode;
     /** Emulator mode with the on-screen controls (4:3 bottom screen in the middle). */
     private boolean padMode;
     private int pendingAction;
@@ -149,6 +167,9 @@ public final class MainActivity extends Activity {
     private final PhysicalPad physicalPad = new PhysicalPad();
     private boolean physicalPadMode;
     private byte[] lastPadReport;
+    private long lastPadSentAt;
+    private WifiManager.WifiLock wifiLock;
+    private WifiManager.WifiLock lowLatencyWifiLock;
     private volatile AdbConnection adb;
     private volatile ScrcpySession session;
     private volatile Controller controller;
@@ -187,6 +208,7 @@ public final class MainActivity extends Activity {
                         runWirelessTask(device, false);
                     } else {
                         emulatorMode = pendingAction == ACTION_EMULATOR;
+                        controllerMode = pendingAction == ACTION_CONTROLLER;
                         beginSession(device);
                     }
                 } else if (!granted) {
@@ -334,17 +356,17 @@ public final class MainActivity extends Activity {
         } else if (!hasFocus && displayMode) {
             // Key-ups go to whoever has the focus now: let go of everything instead of leaving it held.
             physicalPad.reset();
-            sendPadReport(null);
+            physicalPadChanged();
         }
     }
 
     @Override
     public void onBackPressed() {
         if (displayMode) {
-            Controller c = controller;
+            Controller c = controllerMode ? padController : controller;
             if (c == null) {
                 stopSession(null); // still connecting: back cancels
-            } else if (emulatorMode) {
+            } else if (emulatorMode || controllerMode) {
                 // A BACK key on the emulator's presentation window could close the bottom screen.
                 toggleToolbar();
             } else {
@@ -389,8 +411,8 @@ public final class MainActivity extends Activity {
 
     private final HomeScreen.Actions homeActions = new HomeScreen.Actions() {
         @Override
-        public void onStartMode(boolean emulator) {
-            startMode(emulator);
+        public void onStartMode(int mode) {
+            startMode(mode);
         }
 
         @Override
@@ -993,10 +1015,12 @@ public final class MainActivity extends Activity {
         }).start();
     }
 
-    private void startMode(boolean emulator) {
+    private void startMode(int mode) {
         if (displayMode) {
             return;
         }
+        boolean emulator = mode == MODE_EMULATOR;
+        boolean pad = mode == MODE_CONTROLLER;
         if (!ServerFile.isReady(this)) {
             setStatus(HomeScreen.ERROR, "Falta el servidor de scrcpy", "Descárgalo con el botón «Descargar», aquí abajo.");
             return;
@@ -1012,14 +1036,17 @@ public final class MainActivity extends Activity {
                     return;
                 }
                 emulatorMode = emulator;
+                controllerMode = pad;
                 beginSession(null);
                 return;
             }
             // The cable is still connected (just after preparing, say): it is the better link.
         }
         UsbDevice device = cableDevice(true);
-        if (device != null && withUsbPermission(device, emulator ? ACTION_EMULATOR : ACTION_EXTENDED)) {
+        int action = emulator ? ACTION_EMULATOR : pad ? ACTION_CONTROLLER : ACTION_EXTENDED;
+        if (device != null && withUsbPermission(device, action)) {
             emulatorMode = emulator;
+            controllerMode = pad;
             beginSession(device);
         }
     }
@@ -1033,6 +1060,26 @@ public final class MainActivity extends Activity {
         sessionOverUsb = device != null;
         physicalPad.reset();
         lastPadReport = null;
+        lastPadSentAt = 0;
+        if (!sessionOverUsb) {
+            holdWifi();
+        }
+        if (controllerMode) {
+            emulatorMode = false;
+            physicalPadMode = hasPhysicalGamepad();
+            padMode = true;
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+            showDisplay();
+            showOverlay(sessionOverUsb ? "Conectando con el teléfono principal..."
+                    : "Buscando al teléfono principal en la red...");
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    runControllerSession(device, generation);
+                }
+            }, "session-start").start();
+            return;
+        }
         DisplayMetrics m = new DisplayMetrics();
         getWindowManager().getDefaultDisplay().getRealMetrics(m);
         int shortSide = Math.min(m.widthPixels, m.heightPixels);
@@ -1090,41 +1137,12 @@ public final class MainActivity extends Activity {
         ScrcpySession newPadSession = null;
         Controller newPadController = null;
         try {
-            AdbTransport transport;
-            if (device != null) {
-                transport = UsbAdbTransport.open(usbManager, device);
-            } else {
-                transport = openWireless(generation);
-                if (transport instanceof SocketTransport) {
-                    overlay(generation, "Conectando con el teléfono principal en "
-                            + ((SocketTransport) transport).remoteAddress() + "...");
-                }
-            }
-            KeystoreAdbSigner signer = KeystoreAdbSigner.loadOrCreate("PantallaDual@" + Build.MODEL);
-            boolean tls = device == null && PairedLink.isPaired(prefs);
-            connection = AdbConnection.connect(transport, signer,
-                    tls ? KeystoreTlsIdentity.loadOrCreate("PantallaDual@" + Build.MODEL) : null,
-                    new AdbConnection.AuthListener() {
-                        @Override
-                        public void onAuthorizationRequested() {
-                            overlay(generation, "En el teléfono principal aparece «¿Permitir depuración USB?». "
-                                    + "Marca «Permitir siempre» y toca Permitir.");
-                        }
-                    }, 120000);
+            connection = connectMain(device, generation);
             final byte[] jar = ServerFile.load(this);
             if (jar == null) {
                 throw new IOException("Falta el servidor scrcpy");
             }
-            DeviceInfo info = null;
-            try {
-                info = DeviceInfo.query(connection);
-            } catch (IOException e) {
-                // not essential: the server reports what it cannot do
-            }
-            mainModel = info != null ? info.displayName() : "";
-            if (!mainModel.isEmpty()) {
-                prefs.edit().putString(PREF_LAST_MODEL, mainModel).apply();
-            }
+            DeviceInfo info = queryModel(connection);
             final String name = mainLabel(false);
             if (info != null && !info.supportsVirtualDisplay()) {
                 throw new IOException(mainLabel(true) + " tiene Android " + info.release + ". La pantalla virtual "
@@ -1252,6 +1270,229 @@ public final class MainActivity extends Activity {
                     }
                 }
             });
+        }
+    }
+
+    /**
+     * ADB with the main phone, by the cable or by the network. The keys come first, so that nothing
+     * is left open if the Keystore fails.
+     */
+    private AdbConnection connectMain(UsbDevice device, final int generation) throws IOException {
+        KeystoreAdbSigner signer = KeystoreAdbSigner.loadOrCreate("PantallaDual@" + Build.MODEL);
+        boolean tls = device == null && PairedLink.isPaired(prefs);
+        KeystoreTlsIdentity identity = tls ? KeystoreTlsIdentity.loadOrCreate("PantallaDual@" + Build.MODEL) : null;
+        AdbTransport transport;
+        if (device != null) {
+            transport = UsbAdbTransport.open(usbManager, device);
+        } else {
+            transport = openWireless(generation);
+            if (transport instanceof SocketTransport) {
+                overlay(generation, "Conectando con el teléfono principal en "
+                        + ((SocketTransport) transport).remoteAddress() + "...");
+            }
+        }
+        return AdbConnection.connect(transport, signer, identity, new AdbConnection.AuthListener() {
+            @Override
+            public void onAuthorizationRequested() {
+                overlay(generation, "En el teléfono principal aparece «¿Permitir depuración USB?». "
+                        + "Marca «Permitir siempre» y toca Permitir.");
+            }
+        }, 120000);
+    }
+
+    /** The main phone's model, for the messages; null if it could not be read (not essential). */
+    private DeviceInfo queryModel(AdbConnection connection) {
+        DeviceInfo info = null;
+        try {
+            info = DeviceInfo.query(connection);
+        } catch (IOException e) {
+            // the server reports what it cannot do
+        }
+        mainModel = info != null ? info.displayName() : "";
+        if (!mainModel.isEmpty()) {
+            prefs.edit().putString(PREF_LAST_MODEL, mainModel).apply();
+        }
+        return info;
+    }
+
+    /**
+     * Controller mode: only the control server, bound to the main display, with the virtual gamepad.
+     * No virtual display and no video, so it also works while the main phone shows anything else.
+     */
+    private void runControllerSession(UsbDevice device, final int generation) {
+        AdbConnection connection = null;
+        ScrcpySession pad = null;
+        Controller padCtl = null;
+        try {
+            connection = connectMain(device, generation);
+            byte[] jar = ServerFile.load(this);
+            if (jar == null) {
+                throw new IOException("Falta el servidor scrcpy");
+            }
+            queryModel(connection);
+            overlay(generation, "Creando el control virtual en " + mainLabel(false) + "...");
+            pad = ScrcpySession.startControlOnly(connection, jar);
+            padCtl = new Controller(pad.getControlOutput(), pad.getControlInput());
+            padCtl.send(ControlMessages.uhidCreate(HidGamepad.HID_ID, HidGamepad.VENDOR_ID, HidGamepad.PRODUCT_ID,
+                    HidGamepad.NAME, HidGamepad.reportDescriptor()));
+            padCtl.send(ControlMessages.uhidInput(HidGamepad.HID_ID, HidGamepad.neutralReport()));
+
+            final AdbConnection c = connection;
+            final ScrcpySession ps = pad;
+            final Controller pc = padCtl;
+            ui.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (generation != sessionGeneration) {
+                        pc.close();
+                        ps.close();
+                        c.close();
+                        return;
+                    }
+                    adb = c;
+                    padSession = ps;
+                    padController = pc;
+                    lastPadReport = null;
+                    sendPadReport(null); // fingers or buttons may already be down
+                    c.setDisconnectListener(new AdbConnection.DisconnectListener() {
+                        @Override
+                        public void onDisconnected(IOException cause) {
+                            ui.post(new Runnable() {
+                                @Override
+                                public void run() {
+                                    if (generation == sessionGeneration) {
+                                        stopSession("Se perdió la conexión con " + mainLabel(false) + ".");
+                                    }
+                                }
+                            });
+                        }
+                    });
+                    ui.postDelayed(padWatch, 1500);
+                    if (!sessionOverUsb) {
+                        ui.postDelayed(padHeartbeat, HEARTBEAT_MS);
+                    }
+                    String padName = physicalPadMode ? physicalGamepadName() : null;
+                    showOverlay("Listo. " + mainLabel(true) + " ya ve este teléfono como un control. Abre ahí "
+                            + "el emulador o el juego; la primera vez, asigna los botones en su configuración "
+                            + "de controles."
+                            + (padName == null ? "" : padName.isEmpty() ? " El mando de este teléfono también cuenta."
+                            : " El " + padName + " también cuenta."), false);
+                    ui.postDelayed(hideOverlayLater, 9000);
+                    Toast.makeText(MainActivity.this, "Para salir: botón ··· o tu botón Atrás.",
+                            Toast.LENGTH_LONG).show();
+                }
+            });
+        } catch (final Exception e) {
+            if (padCtl != null) {
+                padCtl.close();
+            }
+            if (pad != null) {
+                pad.close();
+            }
+            if (connection != null) {
+                connection.close();
+            }
+            ui.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (generation == sessionGeneration) {
+                        String msg = e.getMessage() != null ? e.getMessage() : e.toString();
+                        stopSession("No se pudo conectar: " + msg);
+                    }
+                }
+            });
+        }
+    }
+
+    /**
+     * In controller mode the control server is the whole session: if it stops (the main phone
+     * refused /dev/uhid, say, or something killed it), say so instead of leaving dead buttons.
+     */
+    private final Runnable padWatch = new Runnable() {
+        @Override
+        public void run() {
+            ScrcpySession ps = padSession;
+            Controller pc = padController;
+            if (!displayMode || !controllerMode || ps == null) {
+                return;
+            }
+            AdbConnection c = adb;
+            if (c != null && c.isClosed()) {
+                return; // the disconnect listener tells this one
+            }
+            if (!ps.isServerRunning() || pc == null || pc.isClosed()) {
+                String detail = ps.getServerLogTail();
+                stopSession(mainLabel(true) + " cerró el control virtual."
+                        + (detail.isEmpty() ? "" : "\n" + detail));
+                return;
+            }
+            ui.postDelayed(this, 1000);
+        }
+    };
+
+    /** See {@link #HEARTBEAT_MS}. Nothing is repeated while a report is still on its way. */
+    private final Runnable padHeartbeat = new Runnable() {
+        @Override
+        public void run() {
+            if (!displayMode || !controllerMode || sessionOverUsb) {
+                return;
+            }
+            Controller c = padController;
+            byte[] report = lastPadReport;
+            long now = SystemClock.uptimeMillis();
+            if (c != null && report != null && !c.isBusy() && now - lastPadSentAt >= HEARTBEAT_MS) {
+                c.send(ControlMessages.uhidInput(HidGamepad.HID_ID, report));
+                lastPadSentAt = now;
+            }
+            ui.postDelayed(this, HEARTBEAT_MS);
+        }
+    };
+
+    private final Runnable hideOverlayLater = new Runnable() {
+        @Override
+        public void run() {
+            hideOverlay();
+        }
+    };
+
+    /**
+     * The wifi at full power while a wireless session lasts: no power saving between packets, which
+     * would hold a frame or a button for a beacon interval. Moonlight takes the same locks.
+     */
+    private void holdWifi() {
+        try {
+            WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+            if (wm == null) {
+                return;
+            }
+            if (wifiLock == null) {
+                wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "PantallaDual:sesion");
+                wifiLock.setReferenceCounted(false);
+            }
+            wifiLock.acquire();
+            if (Build.VERSION.SDK_INT >= 29) {
+                if (lowLatencyWifiLock == null) {
+                    // WIFI_MODE_FULL_LOW_LATENCY (API 29): only while this app is in front with the screen on.
+                    lowLatencyWifiLock = wm.createWifiLock(4, "PantallaDual:baja-latencia");
+                    lowLatencyWifiLock.setReferenceCounted(false);
+                }
+                lowLatencyWifiLock.acquire();
+            }
+        } catch (RuntimeException e) {
+            // Some phones refuse it even with the permission; the session works without it.
+        }
+    }
+
+    private void releaseWifi() {
+        WifiManager.WifiLock[] locks = {wifiLock, lowLatencyWifiLock};
+        for (WifiManager.WifiLock lock : locks) {
+            try {
+                if (lock != null && lock.isHeld()) {
+                    lock.release();
+                }
+            } catch (RuntimeException ignored) {
+                // already released
+            }
         }
     }
 
@@ -1427,7 +1668,12 @@ public final class MainActivity extends Activity {
         videoHeight = 0;
         physicalPad.reset();
         lastPadReport = null;
+        lastPadSentAt = 0;
         sessionNetwork = null;
+        ui.removeCallbacks(padWatch);
+        ui.removeCallbacks(padHeartbeat);
+        ui.removeCallbacks(hideOverlayLater);
+        releaseWifi();
         if (dec != null) {
             dec.stop(); // before the surface goes away
         }
@@ -1471,14 +1717,17 @@ public final class MainActivity extends Activity {
         displayRoot = new FrameLayout(this);
         displayRoot.setBackgroundColor(Color.BLACK);
 
-        surfaceView = new SurfaceView(this);
-        surfaceView.getHolder().addCallback(surfaceCallback);
-        displayRoot.addView(surfaceView, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+        surfaceView = null;
+        if (!controllerMode) {
+            surfaceView = new SurfaceView(this);
+            surfaceView.getHolder().addCallback(surfaceCallback);
+            displayRoot.addView(surfaceView, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+        }
         if (padMode) {
             // Transparent over the video; takes every touch and routes it.
             padView = new GamepadView(this, padListener, prefs.getBoolean(PREF_VIBRATE, true),
-                    prefs.getInt(PREF_STYLE, PadLayout.STYLE_3DS));
+                    controllerMode ? PadLayout.STYLE_CONTROLLER : prefs.getInt(PREF_STYLE, PadLayout.STYLE_3DS));
             displayRoot.addView(padView, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         } else {
@@ -1512,10 +1761,12 @@ public final class MainActivity extends Activity {
             statsText.setFontFeatureSettings("tnum"); // figures of one width, so the numbers do not jump
             statsText.setPadding(dp(8), dp(4), dp(8), dp(4));
             shadow(statsText);
+            // In controller mode the top middle holds the ··· button: the numbers go at the bottom.
             FrameLayout.LayoutParams slp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                    Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+                    (controllerMode ? Gravity.BOTTOM : Gravity.TOP) | Gravity.CENTER_HORIZONTAL);
             slp.topMargin = dp(4);
+            slp.bottomMargin = dp(4);
             displayRoot.addView(statsText, slp);
             ui.removeCallbacks(statsTick);
             ui.postDelayed(statsTick, 1000);
@@ -1548,8 +1799,8 @@ public final class MainActivity extends Activity {
         barBg.setLayerHeight(1, Math.max(1, dp(1)));
         toolbar.setBackground(barBg);
         toolbar.setClickable(true); // touches on the strip do not reach the video under it
-        if (emulatorMode) {
-            TextView label = text("Modo emulador", 16, SESSION_TEXT2, false);
+        if (emulatorMode || controllerMode) {
+            TextView label = text(controllerMode ? "Modo mando" : "Modo emulador", 16, SESSION_TEXT2, false);
             label.setPadding(dp(8), 0, dp(8), 0);
             toolbar.addView(label);
         } else {
@@ -1728,7 +1979,17 @@ public final class MainActivity extends Activity {
             return;
         }
         lastPadReport = report;
+        lastPadSentAt = SystemClock.uptimeMillis();
         c.send(ControlMessages.uhidInput(HidGamepad.HID_ID, report));
+    }
+
+    /** The physical gamepad changed: to the main phone, and lit on the screen in controller mode. */
+    private void physicalPadChanged() {
+        if (padView != null) {
+            padView.setPhysicalState(physicalPad.buttons(), physicalPad.hat(), physicalPad.leftX(),
+                    physicalPad.leftY(), physicalPad.rightX(), physicalPad.rightY());
+        }
+        sendPadReport(null);
     }
 
     /** A gamepad or joystick attached to this phone (not one of the system's virtual devices). */
@@ -1757,14 +2018,15 @@ public final class MainActivity extends Activity {
     }
 
     /**
-     * Buttons of a gamepad on this phone, in emulator mode: they go to the main phone through the
-     * virtual gamepad. Taking them also keeps Android from turning B into Back and A into a tap.
+     * Buttons of a gamepad on this phone, in emulator and controller mode: they go to the main phone
+     * through the virtual gamepad. Taking them also keeps Android from turning B into Back and A into
+     * a tap. Home opens this app's menu in emulator mode; in controller mode it is one more button.
      */
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        if (displayMode && emulatorMode && fromGamepad(event.getDevice(), event.getSource())) {
+        if (displayMode && (emulatorMode || controllerMode) && fromGamepad(event.getDevice(), event.getSource())) {
             int code = event.getKeyCode();
-            if (PhysicalPad.isMenuKey(code)) {
+            if (!controllerMode && PhysicalPad.isMenuKey(code)) {
                 if (event.getAction() == KeyEvent.ACTION_UP) {
                     toggleToolbar();
                 }
@@ -1773,7 +2035,7 @@ public final class MainActivity extends Activity {
             if (event.getAction() == KeyEvent.ACTION_DOWN || event.getAction() == KeyEvent.ACTION_UP) {
                 // Held buttons also arrive as repeats: same state, and the report is not sent twice.
                 if (physicalPad.key(code, event.getAction() == KeyEvent.ACTION_DOWN)) {
-                    sendPadReport(null);
+                    physicalPadChanged();
                     return true;
                 }
             }
@@ -1784,7 +2046,7 @@ public final class MainActivity extends Activity {
     /** Sticks, d-pad as a hat and analog triggers of a gamepad on this phone. */
     @Override
     public boolean dispatchGenericMotionEvent(MotionEvent event) {
-        if (displayMode && emulatorMode && event.getActionMasked() == MotionEvent.ACTION_MOVE
+        if (displayMode && (emulatorMode || controllerMode) && event.getActionMasked() == MotionEvent.ACTION_MOVE
                 && (event.getSource() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) {
             InputDevice d = event.getDevice();
             // Right stick: Z/RZ on most pads, RX/RY on some.
@@ -1798,7 +2060,7 @@ public final class MainActivity extends Activity {
                     event.getAxisValue(MotionEvent.AXIS_HAT_Y),
                     Math.max(event.getAxisValue(MotionEvent.AXIS_LTRIGGER), event.getAxisValue(MotionEvent.AXIS_BRAKE)),
                     Math.max(event.getAxisValue(MotionEvent.AXIS_RTRIGGER), event.getAxisValue(MotionEvent.AXIS_GAS)));
-            sendPadReport(null);
+            physicalPadChanged();
             return true;
         }
         return super.dispatchGenericMotionEvent(event);
@@ -1923,11 +2185,29 @@ public final class MainActivity extends Activity {
             if (t == null || t.getParent() == null || displayRoot == null) {
                 return;
             }
-            VideoDecoder d = decoder;
-            t.setText(d != null ? d.getStats().snapshot() : "esperando video...");
+            String network = networkSummary();
+            if (controllerMode) {
+                t.setText("red, ida y vuelta: " + (network != null ? network : "sin datos todavía"));
+            } else {
+                VideoDecoder d = decoder;
+                String video = d != null ? d.getStats().snapshot() : "esperando video...";
+                t.setText(network != null ? video + "\nred, ida y vuelta: " + network : video);
+            }
             ui.postDelayed(this, 1000);
         }
     };
+
+    /**
+     * Round trips of the control messages over the last second: the gamepad's stream if there is
+     * one, otherwise the touches'. Null while nothing was sent.
+     */
+    private String networkSummary() {
+        ScrcpySession ps = padSession;
+        ScrcpySession s = session;
+        String pad = ps != null ? ps.controlRoundTrips().takeSummary() : null;
+        String touches = s != null ? s.controlRoundTrips().takeSummary() : null;
+        return pad != null ? pad : touches;
+    }
 
     /** Message card over the video; the spinner shows while something is still being set up. */
     private void showOverlay(String message) {

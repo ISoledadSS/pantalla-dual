@@ -7,9 +7,10 @@ import java.util.Locale;
 
 /**
  * Numbers for the statistics overlay: frames shown per second, how long each frame spends
- * inside the decoder (from queueInputBuffer to the decoded picture being ready) and the
- * bitrate. The decoder time is the part this app can change; it is also where hidden frame
- * reordering shows up, as a constant delay of whole frames.
+ * inside the decoder (from queueInputBuffer to the decoded picture being ready), the bitrate
+ * and the decoded frames that were skipped because a newer one was already waiting. The
+ * decoder time is the part this app can change; it is also where hidden frame reordering
+ * shows up, as a constant delay of whole frames.
  */
 public class VideoStats {
 
@@ -22,6 +23,7 @@ public class VideoStats {
     /** Starts with the first frame (no clock calls in the constructor: tests replace now()). */
     private long windowStart = Long.MIN_VALUE;
     private int frames;
+    private int skipped;
     private long bytes;
     private long latencySumNs;
     private long latencyMaxNs;
@@ -49,10 +51,21 @@ public class VideoStats {
         bytes += size;
     }
 
+    /** A decoded frame that goes on screen. */
     public synchronized void rendered(long ptsUs) {
+        decoded(ptsUs);
+        frames++;
+    }
+
+    /** A decoded frame left out because a newer one was ready at the same time. */
+    public synchronized void skipped(long ptsUs) {
+        decoded(ptsUs);
+        skipped++;
+    }
+
+    private void decoded(long ptsUs) {
         long t = now();
         startWindow(t);
-        frames++;
         for (int i = 1; i <= RING; i++) {
             int k = (head - i + RING) % RING;
             if (queuedAt[k] != 0 && pts[k] == ptsUs) {
@@ -76,8 +89,12 @@ public class VideoStats {
                 latencyCount == 0 ? "-" : String.format(Locale.ROOT, "%.0f ms (máx %.0f)",
                         latencySumNs / 1e6 / latencyCount, latencyMaxNs / 1e6),
                 bytes * 8 / seconds / 1e6);
+        if (skipped > 0) {
+            line1 += " · " + skipped + (skipped == 1 ? " cuadro saltado" : " cuadros saltados");
+        }
         windowStart = t;
         frames = 0;
+        skipped = 0;
         bytes = 0;
         latencySumNs = 0;
         latencyMaxNs = 0;

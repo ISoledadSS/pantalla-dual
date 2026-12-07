@@ -58,6 +58,7 @@ public final class SelfTest {
         testPadLayout();
         testPadTracker();
         testDsLayout();
+        testControllerLayout();
         testDeviceInfo();
         VideoChecks.run(SelfTest::check);
         testWirelessAddresses();
@@ -422,6 +423,110 @@ public final class SelfTest {
         t.cancel();
     }
 
+    private static boolean boxesApart(PadLayout.Box a, PadLayout.Box b) {
+        return a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+    }
+
+    /** Distance from a circle's center to the nearest point of a box, against its radius. */
+    private static boolean circleApart(float cx, float cy, float r, PadLayout.Box b) {
+        float dx = Math.max(Math.max(b.left - cx, 0f), cx - b.right);
+        float dy = Math.max(Math.max(b.top - cy, 0f), cy - b.bottom);
+        return Math.hypot(dx, dy) >= r;
+    }
+
+    private static boolean circlesApart(float x1, float y1, float r1, float x2, float y2, float r2) {
+        return Math.hypot(x1 - x2, y1 - y2) >= r1 + r2;
+    }
+
+    private static void testControllerLayout() {
+        int[][] screens = {{1920, 1080}, {2400, 1080}, {2340, 1080}, {1280, 720}, {2560, 1440}, {1600, 1200}};
+        for (int[] sc : screens) {
+            PadLayout l = PadLayout.compute(sc[0], sc[1], PadLayout.STYLE_CONTROLLER);
+            String where = " (" + sc[0] + "x" + sc[1] + ")";
+            check(l.style == PadLayout.STYLE_CONTROLLER && l.hasStick && l.hasCStick && l.videoWidth == 0
+                    && !l.inVideo(sc[0] / 2f, sc[1] / 2f), "mando: dos sticks y nada de video" + where);
+            // circles: left stick, d-pad (as its circle), right stick, the four face buttons
+            List<float[]> circles = new ArrayList<float[]>();
+            circles.add(new float[]{l.stickX, l.stickY, l.stickR});
+            circles.add(new float[]{l.dpadX, l.dpadY, l.dpadR});
+            circles.add(new float[]{l.cStickX, l.cStickY, l.cStickR});
+            for (int k = 0; k < 4; k++) {
+                circles.add(new float[]{l.faceCx[k], l.faceCy[k], l.faceR});
+            }
+            List<PadLayout.Box> boxes = new ArrayList<PadLayout.Box>(l.buttons);
+            boxes.add(l.menu);
+            boolean ok = true;
+            for (float[] c : circles) {
+                ok &= insideScreen(l, c[0], c[1], c[2]);
+                for (PadLayout.Box b : boxes) {
+                    ok &= circleApart(c[0], c[1], c[2], b);
+                }
+            }
+            for (int i = 0; i < circles.size(); i++) {
+                for (int j = i + 1; j < circles.size(); j++) {
+                    float[] a = circles.get(i);
+                    float[] b = circles.get(j);
+                    ok &= circlesApart(a[0], a[1], a[2], b[0], b[1], b[2]);
+                }
+            }
+            for (int i = 0; i < boxes.size(); i++) {
+                PadLayout.Box a = boxes.get(i);
+                ok &= a.left >= 0 && a.right <= l.width && a.top >= 0 && a.bottom <= l.height;
+                for (int j = i + 1; j < boxes.size(); j++) {
+                    ok &= boxesApart(a, boxes.get(j));
+                }
+            }
+            check(ok, "mando: todo dentro de la pantalla y nada encima de otra cosa" + where);
+            check(l.stickX < l.dpadX && l.stickY < l.dpadY && l.faceX > l.cStickX && l.faceY < l.cStickY,
+                    "mando: stick arriba y cruceta adentro; ABXY arriba y stick derecho adentro" + where);
+        }
+
+        PadLayout l = PadLayout.compute(1920, 1080, PadLayout.STYLE_CONTROLLER);
+        StringBuilder labels = new StringBuilder();
+        for (PadLayout.Box b : l.buttons) {
+            labels.append(b.label).append(' ');
+        }
+        check(labels.toString().equals("L ZL ZR R SELECT START HOME L3 R3 "), "mando: botones " + labels);
+
+        PadTouchTracker t = new PadTouchTracker(new PadTouchTracker.Sink() {
+            @Override
+            public void videoTouch(int action, int pointerId, int x, int y) {
+                check(false, "mando: ningún toque va a una pantalla");
+            }
+
+            @Override
+            public void menuTapped() {
+            }
+        });
+        t.setLayout(l);
+        int[] masks = {HidGamepad.BUTTON_L1, HidGamepad.BUTTON_L2, HidGamepad.BUTTON_R2, HidGamepad.BUTTON_R1,
+                HidGamepad.BUTTON_SELECT, HidGamepad.BUTTON_START, HidGamepad.BUTTON_MODE,
+                HidGamepad.BUTTON_THUMBL, HidGamepad.BUTTON_THUMBR};
+        boolean each = true;
+        for (int i = 0; i < l.buttons.size(); i++) {
+            PadLayout.Box b = l.buttons.get(i);
+            t.down(1, b.centerX(), b.centerY());
+            each &= t.getButtons() == masks[i];
+            t.up(1, b.centerX(), b.centerY());
+        }
+        check(each && t.getButtons() == 0, "mando: cada botón manda lo suyo (L3, R3 y HOME incluidos)");
+
+        t.down(2, l.cStickX, l.cStickY - l.cStickR);
+        check(near(t.getRightY(), -1f) && t.getRightX() == 0f && t.getLeftY() == 0f, "mando: stick derecho arriba");
+        t.down(3, l.stickX - l.stickR, l.stickY);
+        t.down(4, l.dpadX + 0.7f * l.dpadR, l.dpadY);
+        t.down(5, l.faceCx[1], l.faceCy[1]);
+        check(near(t.getLeftX(), -1f) && t.getHat() == HidGamepad.HAT_RIGHT && t.getButtons() == HidGamepad.BUTTON_A
+                && near(t.getRightY(), -1f), "mando: los dos sticks, la cruceta y A a la vez");
+        t.cancel();
+        check(t.getButtons() == 0 && t.getHat() == HidGamepad.HAT_CENTER && t.getLeftX() == 0f && t.getRightY() == 0f,
+                "mando: cancelar suelta todo");
+        t.down(6, l.width / 2f, l.height * 0.6f); // middle, under SELECT/HOME/START: nothing there
+        check(t.getButtons() == 0 && t.getHat() == HidGamepad.HAT_CENTER && !t.isStickActive() && !t.isCStickActive(),
+                "mando: el centro de abajo no aprieta nada");
+        t.up(6, 0, 0);
+    }
+
     private static void testDeviceInfo() {
         DeviceInfo a = DeviceInfo.parse("35|15|samsung|SM-S921B|\n");
         check(a.sdk == 35 && a.release.equals("15") && a.displayName().equals("Samsung SM-S921B"),
@@ -505,8 +610,12 @@ public final class SelfTest {
         p.key(PhysicalPad.KEYCODE_BUTTON_A, false);
         p.key(PhysicalPad.KEYCODE_BUTTON_THUMBL, false);
         check(p.buttons() == 0, "mando físico: soltar");
-        check(!p.key(PhysicalPad.KEYCODE_BUTTON_MODE, true) && PhysicalPad.isMenuKey(PhysicalPad.KEYCODE_BUTTON_MODE),
-                "mando físico: Home abre el menú, no va al principal");
+        check(PhysicalPad.isMenuKey(PhysicalPad.KEYCODE_BUTTON_MODE),
+                "mando físico: Home se reconoce para abrir el menú en el modo emulador");
+        check(p.key(PhysicalPad.KEYCODE_BUTTON_MODE, true) && p.buttons() == HidGamepad.BUTTON_MODE,
+                "mando físico: en el modo mando, Home va al principal");
+        p.key(PhysicalPad.KEYCODE_BUTTON_MODE, false);
+        check(p.buttons() == 0, "mando físico: soltar Home");
         check(!p.key(4, true), "mando físico: Atrás no es del mando");
         p.key(PhysicalPad.KEYCODE_DPAD_UP, true);
         p.key(PhysicalPad.KEYCODE_DPAD_RIGHT, true);
@@ -697,6 +806,16 @@ public final class SelfTest {
         check(t.get() == 0 && t.get() == 1 && t.getInt() == 4, "tecla atrás (soltar)");
         t.position(32 + 28);
         check(t.get() == 16 && t.get() == 11, "abrir app");
+        String trips = null;
+        for (int i = 0; i < 100 && (trips == null || controller.isBusy()); i++) {
+            if (trips == null) {
+                trips = session.controlRoundTrips().takeSummary(); // the last OKAY may still be on its way
+            }
+            Thread.sleep(20);
+        }
+        check(trips != null && trips.matches("\\d+ ms \\(máx \\d+\\)"),
+                "ida y vuelta de los mensajes de control: " + trips);
+        check(!controller.isBusy() && !controller.isClosed(), "control: nada pendiente al terminar");
 
         DeviceInfo info = DeviceInfo.query(adb);
         check(info.sdk == 35 && info.displayName().equals("Samsung SM-S921B") && info.supportsVirtualDisplay(),

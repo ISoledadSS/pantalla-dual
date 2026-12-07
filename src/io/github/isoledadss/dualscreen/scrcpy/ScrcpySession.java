@@ -15,6 +15,7 @@ import java.util.List;
 import io.github.isoledadss.dualscreen.adb.AdbConnection;
 import io.github.isoledadss.dualscreen.adb.AdbStream;
 import io.github.isoledadss.dualscreen.adb.AdbSync;
+import io.github.isoledadss.dualscreen.adb.RoundTripMeter;
 
 /**
  * Runs the official scrcpy server on the main phone with a new virtual display and connects to its
@@ -257,6 +258,11 @@ public final class ScrcpySession implements Closeable {
 
     public InputStream getControlInput() {
         return control.getInputStream();
+    }
+
+    /** How long the main phone takes to acknowledge each control message, network included. */
+    public RoundTripMeter controlRoundTrips() {
+        return control.roundTrips();
     }
 
     public String getDeviceName() {

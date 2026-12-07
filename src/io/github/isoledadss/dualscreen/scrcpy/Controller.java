@@ -23,6 +23,8 @@ public final class Controller implements Closeable {
     private final InputStream in;
     private final LinkedBlockingQueue<byte[]> queue = new LinkedBlockingQueue<byte[]>();
     private volatile boolean closed;
+    /** A write is on its way (or waiting for the device's acknowledgement). */
+    private volatile boolean writing;
 
     public Controller(OutputStream out, InputStream in) {
         this.out = out;
@@ -60,6 +62,7 @@ public final class Controller implements Closeable {
                 if (first == STOP) {
                     return;
                 }
+                writing = true;
                 batch.reset();
                 batch.write(first, 0, first.length);
                 byte[] next;
@@ -68,6 +71,7 @@ public final class Controller implements Closeable {
                     batch.write(next, 0, next.length);
                 }
                 out.write(batch.toByteArray());
+                writing = false;
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -80,6 +84,15 @@ public final class Controller implements Closeable {
         if (!closed) {
             queue.offer(message);
         }
+    }
+
+    /** Something is still queued or on its way to the main phone. */
+    public boolean isBusy() {
+        return writing || !queue.isEmpty();
+    }
+
+    public boolean isClosed() {
+        return closed;
     }
 
     public void touch(int action, long pointerId, int x, int y, int width, int height, float pressure) {

@@ -22,7 +22,8 @@ import io.github.isoledadss.dualscreen.pad.PadTouchTracker;
 /**
  * Covers the whole screen in emulator mode: draws the controls around the bottom screen (which
  * is a SurfaceView underneath, visible through this transparent view), turns touches on the
- * controls into HID reports and passes touches on the bottom screen to the main phone.
+ * controls into HID reports and passes touches on the bottom screen to the main phone. In
+ * controller mode there is no video: the whole screen is the gamepad.
  */
 final class GamepadView extends View implements PadTouchTracker.Sink {
 
@@ -65,6 +66,14 @@ final class GamepadView extends View implements PadTouchTracker.Sink {
     private byte[] lastReport;
     private int lastButtons;
     private int lastHat;
+
+    /** What a gamepad on this phone is doing, only to draw it (it reaches the main phone on its own). */
+    private int physicalButtons;
+    private int physicalHat;
+    private float physicalLx;
+    private float physicalLy;
+    private float physicalRx;
+    private float physicalRy;
 
     GamepadView(Context context, Listener listener, boolean vibrate, int style) {
         super(context);
@@ -171,6 +180,21 @@ final class GamepadView extends View implements PadTouchTracker.Sink {
         }
     }
 
+    /** Lights up what the physical gamepad presses, as if it were pressed on the screen. */
+    void setPhysicalState(int buttons, int hat, float lx, float ly, float rx, float ry) {
+        if (buttons == physicalButtons && hat == physicalHat && lx == physicalLx && ly == physicalLy
+                && rx == physicalRx && ry == physicalRy) {
+            return;
+        }
+        physicalButtons = buttons;
+        physicalHat = hat;
+        physicalLx = lx;
+        physicalLy = ly;
+        physicalRx = rx;
+        physicalRy = ry;
+        invalidate();
+    }
+
     /** The current state again, for when the main phone side becomes ready. */
     byte[] currentReport() {
         return HidGamepad.report(tracker.getButtons(), tracker.getHat(), tracker.getLeftX(), tracker.getLeftY(),
@@ -207,19 +231,22 @@ final class GamepadView extends View implements PadTouchTracker.Sink {
         if (l == null) {
             return;
         }
-        int buttons = tracker.getButtons();
+        int buttons = tracker.getButtons() | physicalButtons;
         for (PadLayout.Box b : l.buttons) {
             drawBox(c, b, (buttons & b.mask) != 0);
         }
         drawBox(c, l.menu, tracker.isMenuPressed());
-        drawDpad(c, l, tracker.getHat());
+        drawDpad(c, l, tracker.getHat() != HidGamepad.HAT_CENTER ? tracker.getHat() : physicalHat);
         if (l.hasStick) {
-            drawStick(c, l.stickX, l.stickY, l.stickR, tracker.getLeftX(), tracker.getLeftY(),
-                    tracker.isStickActive(), null);
+            boolean touched = tracker.isStickActive();
+            drawStick(c, l.stickX, l.stickY, l.stickR, touched ? tracker.getLeftX() : physicalLx,
+                    touched ? tracker.getLeftY() : physicalLy, touched || physicalLx != 0f || physicalLy != 0f, null);
         }
         if (l.hasCStick) {
-            drawStick(c, l.cStickX, l.cStickY, l.cStickR, tracker.getRightX(), tracker.getRightY(),
-                    tracker.isCStickActive(), "C");
+            boolean touched = tracker.isCStickActive();
+            drawStick(c, l.cStickX, l.cStickY, l.cStickR, touched ? tracker.getRightX() : physicalRx,
+                    touched ? tracker.getRightY() : physicalRy, touched || physicalRx != 0f || physicalRy != 0f,
+                    l.style == PadLayout.STYLE_CONTROLLER ? null : "C");
         }
         for (int i = 0; i < 4; i++) {
             boolean on = (buttons & PadLayout.FACE_MASKS[i]) != 0;

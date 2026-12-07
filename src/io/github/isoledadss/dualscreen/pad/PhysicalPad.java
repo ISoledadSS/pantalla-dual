@@ -27,7 +27,10 @@ public final class PhysicalPad {
     public static final int KEYCODE_BUTTON_THUMBR = 107;
     public static final int KEYCODE_BUTTON_START = 108;
     public static final int KEYCODE_BUTTON_SELECT = 109;
-    /** The pad's Home or Mode button: opens this app's menu instead of going to the main phone. */
+    /**
+     * The pad's Home or Mode button. In emulator mode it opens this app's menu instead of going to
+     * the main phone (the caller checks {@link #isMenuKey} first); in controller mode it is HOME.
+     */
     public static final int KEYCODE_BUTTON_MODE = 110;
 
     /** Analog triggers count as pressed past this point. */
@@ -134,6 +137,22 @@ public final class PhysicalPad {
         return HidGamepad.report(buttons(), hat(), lx, ly, rx, ry);
     }
 
+    public float leftX() {
+        return lx;
+    }
+
+    public float leftY() {
+        return ly;
+    }
+
+    public float rightX() {
+        return rx;
+    }
+
+    public float rightY() {
+        return ry;
+    }
+
     static int buttonFor(int keyCode) {
         switch (keyCode) {
             case KEYCODE_BUTTON_A:
@@ -160,6 +179,8 @@ public final class PhysicalPad {
                 return HidGamepad.BUTTON_START;
             case KEYCODE_BUTTON_SELECT:
                 return HidGamepad.BUTTON_SELECT;
+            case KEYCODE_BUTTON_MODE:
+                return HidGamepad.BUTTON_MODE;
             default:
                 return 0;
         }

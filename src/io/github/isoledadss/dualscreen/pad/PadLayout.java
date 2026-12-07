@@ -11,14 +11,21 @@ import java.util.List;
  * Geometry of the emulator screen with controls, in pixels of the secondary phone held in landscape:
  * the bottom screen (4:3) at the top center, SELECT / menu / START under it like the 3DS, and
  * two side columns. 3DS: L, ZL, circle pad and D-pad on the left; ZR, R, ABXY and C-stick on
- * the right. DS: L and a bigger D-pad on the left; R and bigger ABXY on the right. Pure Java so
- * the hit testing can be checked off the phone.
+ * the right. DS: L and a bigger D-pad on the left; R and bigger ABXY on the right.
+ *
+ * The controller layout (controller mode, no video) is a full gamepad laid out like a Switch Pro
+ * or Xbox controller: left stick above and the D-pad further in, ABXY above and the right stick
+ * further in, both pairs along the arc each thumb sweeps; L, ZL, ZR and R along the top edge,
+ * SELECT, HOME and START in the middle, L3 and R3 in the bottom corners. Pure Java so the hit
+ * testing can be checked off the phone.
  */
 public final class PadLayout {
 
     /** 3DS: L, ZL, ZR, R, Circle Pad and C-Stick. DS: only L and R, bigger D-pad and ABXY. */
     public static final int STYLE_3DS = 0;
     public static final int STYLE_DS = 1;
+    /** The whole screen is a gamepad: two sticks, D-pad, ABXY, four shoulders, L3/R3, HOME. */
+    public static final int STYLE_CONTROLLER = 2;
 
     /** Width of each side column, relative to the screen height. */
     static final float SIDE = 0.37f;
@@ -100,7 +107,7 @@ public final class PadLayout {
     public final float[] faceCx = new float[4];
     public final float[] faceCy = new float[4];
 
-    /** L, ZL, ZR, R, SELECT, START. */
+    /** L, ZL, ZR, R, SELECT, START; with the controller layout also HOME, L3 and R3. */
     public final List<Box> buttons;
     public final Box menu;
 
@@ -125,6 +132,60 @@ public final class PadLayout {
         width = w;
         height = h;
         this.style = style;
+        if (style == STYLE_CONTROLLER) {
+            hasStick = true;
+            hasCStick = true;
+            videoLeft = 0;
+            videoTop = 0;
+            videoWidth = 0;
+            videoHeight = 0;
+            // Sizes go by the short side, unless the screen is narrower than 16:9: then
+            // everything shrinks to fit the width and sits centered vertically.
+            float u = Math.min(h, w * 9f / 16f);
+            float top = (h - u) / 2f;
+            float edge = 0.03f * u;
+
+            stickR = 0.18f * u;
+            stickX = 0.34f * u;
+            stickY = top + 0.44f * u;
+            dpadR = 0.165f * u;
+            dpadX = 0.66f * u;
+            dpadY = top + 0.78f * u;
+
+            faceSpacing = 0.13f * u;
+            faceR = 0.62f * faceSpacing;
+            faceX = w - 0.34f * u;
+            faceY = top + 0.44f * u;
+            cStickR = 0.15f * u;
+            cStickX = w - 0.66f * u;
+            cStickY = top + 0.78f * u;
+            placeFace();
+
+            List<Box> list = new ArrayList<Box>();
+            float shTop = top + edge;
+            float shBottom = top + 0.15f * u;
+            float sw = 0.25f * u;
+            float gap = 0.03f * u;
+            list.add(new Box(edge, shTop, edge + sw, shBottom, HidGamepad.BUTTON_L1, "L"));
+            list.add(new Box(edge + sw + gap, shTop, edge + 2 * sw + gap, shBottom, HidGamepad.BUTTON_L2, "ZL"));
+            list.add(new Box(w - edge - 2 * sw - gap, shTop, w - edge - sw - gap, shBottom,
+                    HidGamepad.BUTTON_R2, "ZR"));
+            list.add(new Box(w - edge - sw, shTop, w - edge, shBottom, HidGamepad.BUTTON_R1, "R"));
+
+            float cx = w / 2f;
+            float rowTop = top + 0.31f * u;
+            float rowBottom = top + 0.41f * u;
+            list.add(new Box(cx - 0.27f * u, rowTop, cx - 0.11f * u, rowBottom, HidGamepad.BUTTON_SELECT, "SELECT"));
+            list.add(new Box(cx + 0.11f * u, rowTop, cx + 0.27f * u, rowBottom, HidGamepad.BUTTON_START, "START"));
+            list.add(new Box(cx - 0.07f * u, rowTop, cx + 0.07f * u, rowBottom, HidGamepad.BUTTON_MODE, "HOME"));
+            float thumbTop = top + 0.84f * u;
+            float thumbBottom = top + 0.95f * u;
+            list.add(new Box(0.05f * u, thumbTop, 0.25f * u, thumbBottom, HidGamepad.BUTTON_THUMBL, "L3"));
+            list.add(new Box(w - 0.25f * u, thumbTop, w - 0.05f * u, thumbBottom, HidGamepad.BUTTON_THUMBR, "R3"));
+            buttons = Collections.unmodifiableList(list);
+            menu = new Box(cx - 0.08f * u, shTop, cx + 0.08f * u, shBottom, 0, "···");
+            return;
+        }
         boolean ds = style == STYLE_DS;
         hasStick = !ds;
         hasCStick = !ds;
@@ -168,14 +229,7 @@ public final class PadLayout {
         faceR = 0.62f * faceSpacing;
         faceX = rightCx;
         faceY = ds ? 0.55f * h : 0.40f * h;
-        faceCx[0] = faceX;
-        faceCy[0] = faceY - faceSpacing; // X
-        faceCx[1] = faceX + faceSpacing;
-        faceCy[1] = faceY;               // A
-        faceCx[2] = faceX;
-        faceCy[2] = faceY + faceSpacing; // B
-        faceCx[3] = faceX - faceSpacing;
-        faceCy[3] = faceY;               // Y
+        placeFace();
 
         cStickR = ds ? 0f : Math.min(0.10f * h, 0.26f * rightCol);
         cStickX = rightCx;
@@ -199,13 +253,26 @@ public final class PadLayout {
         menu = new Box(cx - mw / 2f, by - bh / 2f, cx + mw / 2f, by + bh / 2f, 0, "···");
     }
 
+    /** The diamond around its center: X up, A right, B down, Y left. */
+    private void placeFace() {
+        faceCx[0] = faceX;
+        faceCy[0] = faceY - faceSpacing; // X
+        faceCx[1] = faceX + faceSpacing;
+        faceCy[1] = faceY;               // A
+        faceCx[2] = faceX;
+        faceCy[2] = faceY + faceSpacing; // B
+        faceCx[3] = faceX - faceSpacing;
+        faceCy[3] = faceY;               // Y
+    }
+
     /** Layout for a view of w x h pixels. Meant for landscape; portrait just looks odd. */
     public static PadLayout compute(int w, int h) {
         return compute(w, h, STYLE_3DS);
     }
 
     public static PadLayout compute(int w, int h, int style) {
-        return new PadLayout(Math.max(1, w), Math.max(1, h), style == STYLE_DS ? STYLE_DS : STYLE_3DS);
+        int s = style == STYLE_DS || style == STYLE_CONTROLLER ? style : STYLE_3DS;
+        return new PadLayout(Math.max(1, w), Math.max(1, h), s);
     }
 
     public boolean inVideo(float x, float y) {

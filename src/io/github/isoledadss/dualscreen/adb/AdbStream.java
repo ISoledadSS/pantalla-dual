@@ -28,6 +28,9 @@ public final class AdbStream implements Closeable {
     private final LinkedBlockingQueue<byte[]> incoming = new LinkedBlockingQueue<byte[]>();
     private final Semaphore writePermits = new Semaphore(0);
     private final CountDownLatch openLatch = new CountDownLatch(1);
+    private final RoundTripMeter roundTrips = new RoundTripMeter();
+    /** System.nanoTime() when the WRTE that waits for its OKAY went out; 0 if none does. */
+    private volatile long writeSentAt;
 
     private volatile boolean opened;
     private volatile boolean remoteClosed;
@@ -57,6 +60,11 @@ public final class AdbStream implements Closeable {
         return remoteClosed || localClosed;
     }
 
+    /** Round trips of this stream's writes. */
+    public RoundTripMeter roundTrips() {
+        return roundTrips;
+    }
+
     // Called by the connection's reader thread.
 
     void onOkay(int remote) {
@@ -66,6 +74,11 @@ public final class AdbStream implements Closeable {
             writePermits.release();
             openLatch.countDown();
         } else {
+            long sent = writeSentAt;
+            if (sent != 0) {
+                writeSentAt = 0;
+                roundTrips.add(System.nanoTime() - sent);
+            }
             writePermits.release();
         }
     }
@@ -176,6 +189,7 @@ public final class AdbStream implements Closeable {
             while (len > 0) {
                 int n = Math.min(len, connection.getMaxPayloadOut());
                 acquirePermit();
+                writeSentAt = System.nanoTime();
                 connection.sendMessage(AdbProtocol.A_WRTE, localId, remoteId, b, off, n);
                 off += n;
                 len -= n;

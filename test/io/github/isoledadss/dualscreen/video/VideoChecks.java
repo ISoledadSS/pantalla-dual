@@ -135,5 +135,20 @@ public final class VideoChecks {
                 "estadísticas: decodificador y modo");
         clock[0] = 2_000_000_000L;
         c.check(stats.snapshot().startsWith("0 fps · decodificar - · 0.0 Mbit/s"), "estadísticas: ventana nueva");
+
+        // A burst after a hiccup: three frames decoded together, only the newest is shown.
+        for (int i = 0; i < 3; i++) {
+            stats.queued(1_000_000L + i, 5_000);
+        }
+        clock[0] += 30_000_000L;
+        stats.skipped(1_000_000L);
+        stats.skipped(1_000_001L);
+        stats.rendered(1_000_002L);
+        clock[0] = 3_000_000_000L;
+        text = stats.snapshot();
+        c.check(text.startsWith("1 fps · decodificar 30 ms (máx 30) · 0.1 Mbit/s · 2 cuadros saltados\n"),
+                "estadísticas: los cuadros saltados cuentan en el tiempo, no en los fps: " + text.replace('\n', '|'));
+        clock[0] = 4_000_000_000L;
+        c.check(!stats.snapshot().contains("saltad"), "estadísticas: sin saltos no se menciona");
     }
 }

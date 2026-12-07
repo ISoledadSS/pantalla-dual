@@ -2,7 +2,7 @@
 
 [![Compilar y probar](https://github.com/ISoledadSS/pantalla-dual/actions/workflows/build.yml/badge.svg)](https://github.com/ISoledadSS/pantalla-dual/actions/workflows/build.yml)
 
-Convierte un teléfono Android viejo en la segunda pantalla de otro, por cable USB o por wifi. Pensada para emuladores de doble pantalla (Azahar para 3DS, melonDS con doble pantalla para DS), con controles físicos virtuales en la pantalla de abajo o con el mando que tenga conectado (como el Moto Gamepad), y también como pantalla extendida para cualquier app.
+Convierte un teléfono Android viejo en la segunda pantalla de otro, o en su mando, por cable USB o por wifi. Pensada para emuladores de doble pantalla (Azahar para 3DS, melonDS con doble pantalla para DS), con controles físicos virtuales en la pantalla de abajo o con el mando que tenga conectado (como el Moto Gamepad), como mando completo para cualquier emulador o juego, y también como pantalla extendida para cualquier app.
 
 ## Descargar
 
@@ -19,12 +19,13 @@ En términos USB los papeles van al revés de lo que sugiere el nombre: la secun
 
 1. La secundaria abre la interfaz de depuración USB de la principal (o, sin cable, un socket TCP hacia ella) y habla ADB directamente, sin computadora. La llave RSA de autorización vive en el Android Keystore de la secundaria y no sale de ahí.
 2. Copia a la principal el servidor oficial de scrcpy 5.0.1 (Apache 2.0, Genymobile). La app lo descarga una sola vez desde GitHub y solo lo acepta si su SHA-256 coincide con el publicado por scrcpy (`764eb6f7...c536`).
-3. El servidor crea una pantalla virtual en la principal. Las apps corren en la principal; la secundaria recibe video H.264, lo decodifica por hardware y devuelve los toques.
+3. El servidor crea una pantalla virtual en la principal. Las apps corren en la principal; la secundaria recibe video H.264, lo decodifica por hardware y devuelve los toques. En el modo mando no hay pantalla virtual ni video: solo el mando HID (ver «Controles»).
 
 ## Modos
 
 - Pantalla extendida: vertical, con el teclado de la principal en la segunda pantalla y un menú para abrir apps ahí.
 - Modo emulador: horizontal y sin barras del sistema, para que el emulador mande ahí la pantalla de abajo. En Azahar: Ajustes, Diseño, «Single Screen» como diseño horizontal y «Bottom Screen» para la pantalla secundaria. En el fork de melonDS: «Internal: Top, External: Bottom».
+- Modo mando: la secundaria entera es un mando para la principal, sin video, con cualquier emulador o juego que acepte mandos. Sirve también con el Moto Gamepad puesto: la secundaria y su mando se vuelven un control inalámbrico de la principal.
 
 ## Sin cable
 
@@ -63,6 +64,10 @@ Cuando la depuración inalámbrica no se puede usar (la principal compartiendo s
 
 En los dos casos, el socket va atado a la red wifi con `Network.bindSocket` cuando la principal está en esa subred: un wifi sin internet haría que Android mandara la conexión por los datos móviles de la secundaria. Por wifi el video va a 6 Mbps en lugar de 8, y si la secundaria pierde el wifi la sesión se cierra en vez de quedarse congelada. Si el cable sigue conectado, la app lo usa aunque esté elegido «Inalámbrica».
 
+Mientras dura una sesión inalámbrica, la secundaria toma los candados de wifi de alto rendimiento (`WIFI_MODE_FULL_HIGH_PERF`, y `WIFI_MODE_FULL_LOW_LATENCY` desde Android 10), como Moonlight, para que su radio no ahorre energía entre paquetes. En el modo mando, sin video que mantenga ocupado el wifi de la principal, la app repite el último reporte del mando cada 40 ms cuando no hubo otro: el wifi de la principal no se duerme entre botón y botón, y un reporte repetido no cambia nada del lado de la principal.
+
+El retraso por wifi depende de la red. El punto de acceso de la secundaria es mejor que un módem: cada paquete cruza el aire una vez en lugar de dos. Y 5 GHz suele ir mejor que 2.4 GHz, más saturada y compartida con Bluetooth. Las pausas breves que aparecen de vez en cuando suelen ser del propio wifi (ahorro de energía, búsquedas de redes en segundo plano o interferencia); después de una, la app muestra el cuadro más nuevo en lugar de ponerse al día cuadro por cuadro.
+
 ## Controles
 
 Con «Controles en pantalla» activado, el modo emulador pone la pantalla de abajo en 4:3 al centro (1120x840 en una pantalla de 1920x1080) y los controles alrededor:
@@ -70,9 +75,11 @@ Con «Controles en pantalla» activado, el modo emulador pone la pantalla de aba
 - Diseño 3DS: L, ZL, Circle Pad y cruceta a la izquierda; ZR, R, ABXY y C-Stick a la derecha; SELECT, menú y START debajo.
 - Diseño DS: L y una cruceta más grande a la izquierda; R y ABXY a la derecha; SELECT, menú y START debajo.
 
+El modo mando usa toda la pantalla con un mando completo, ordenado como uno de Switch Pro o Xbox: stick izquierdo arriba y cruceta más adentro; ABXY arriba y stick derecho más adentro, cada par sobre el arco que recorre el pulgar; L, ZL, ZR y R en el borde de arriba, con el menú al centro; SELECT, HOME y START en medio; L3 y R3 en las esquinas de abajo. Si hay un mando físico conectado, sus botones también llegan a la principal y se iluminan en la pantalla; ahí su botón Home es HOME para la principal, y el menú se abre con ··· o con Atrás.
+
 La principal no recibe toques simulados sino un mando HID real: la app arranca un segundo servidor scrcpy, solo de control y ligado a la pantalla principal, y crea un dispositivo en `/dev/uhid`. Va en un servidor aparte porque en Android 15 o superior scrcpy asocia sus dispositivos HID a la pantalla que sirve; asociado a la pantalla virtual, los botones irían a la ventana de la pantalla de abajo, que no acepta foco, y Android los descartaría.
 
-El dispositivo no declara vendor ni product id (0000:0000), así que Android aplica `Generic.kl`: A, B, X, Y, L1, R1, L2, R2, SELECT y START llegan como `KEYCODE_BUTTON_*`; el Circle Pad como `AXIS_X/AXIS_Y`, el C-Stick como `AXIS_Z/AXIS_RZ` y la cruceta como `AXIS_HAT_X/AXIS_HAT_Y`. Es lo que espera el «Mapeo de Mando Automático» de Azahar con distribución Nintendo (A a la derecha): un toque en A y queda todo asignado. En melonDS cada botón se asigna en su configuración de entrada.
+El dispositivo no declara vendor ni product id (0000:0000), así que Android aplica `Generic.kl`: A, B, X, Y, L1, R1, L2, R2, SELECT, START, MODE (HOME), THUMBL (L3) y THUMBR (R3) llegan como `KEYCODE_BUTTON_*`; el Circle Pad o stick izquierdo como `AXIS_X/AXIS_Y`, el C-Stick o stick derecho como `AXIS_Z/AXIS_RZ` y la cruceta como `AXIS_HAT_X/AXIS_HAT_Y`. Es lo que espera el «Mapeo de Mando Automático» de Azahar con distribución Nintendo (A a la derecha): un toque en A y queda todo asignado. En melonDS cada botón se asigna en su configuración de entrada.
 
 Cada dedo pertenece a la zona donde tocó primero: el que empieza en la pantalla de abajo sigue siendo un toque para el juego, y el que empieza en un control puede deslizarse (de L a ZL, por las direcciones de la cruceta, o entre dos botones del rombo para pulsar ambos).
 
@@ -89,8 +96,11 @@ Hay dos caminos con retrasos distintos. Los botones van del toque al mando HID d
 - El servidor de scrcpy ya pide al codificador prioridad de tiempo real y salida de un cuadro a la vez.
 - La app reescribe el SPS de H.264 para declarar que no hay reordenamiento de cuadros (`bitstream_restriction_flag = 1`, `max_num_reorder_frames = 0`, `max_dec_frame_buffering = max_num_ref_frames`). Sin eso, muchos decodificadores por hardware retienen varios cuadros antes de mostrar el primero. El cliente oficial de scrcpy logra lo mismo con la bandera de bajo retraso de FFmpeg, que no existe en MediaCodec.
 - Configura el decodificador con `KEY_LOW_LATENCY` de Android 11 y las claves de baja latencia de Qualcomm (`picture-order` para Snapdragon viejos y `low-latency` para los nuevos), Exynos, Kirin, Amlogic y MediaTek, de la más arriesgada a la más simple: se usa la primera configuración que el decodificador acepta. Los nombres de las claves son los que usa Moonlight en producción.
+- En los decodificadores de Qualcomm pide el reloj al máximo (`KEY_OPERATING_RATE` en `Short.MAX_VALUE`) en lugar de prioridad de tiempo real, como Moonlight, que vio fallar a algunos con las dos cosas juntas; en la familia Snapdragon 765/750 (placa `lito`) se queda con la prioridad.
+- Muestra solo el cuadro decodificado más nuevo: si salen varios juntos (después de una pausa del wifi, por ejemplo), los anteriores se descartan sin mostrarse. Y lo entrega con la hora actual (`releaseOutputBuffer(índice, System.nanoTime())`): con las marcas de tiempo del propio video, que empiezan en cero, la pantalla las toma por inválidas y muestra cada cuadro en fila, uno por refresco, así que un retraso acumulado no se recupera mientras sigan llegando cuadros. Con la hora actual, si llega otro cuadro antes del siguiente refresco, se muestra ese y el anterior se descarta. Es lo que hace Moonlight en su modo de menor latencia.
+- Los hilos de video corren con la prioridad de la pantalla (`THREAD_PRIORITY_DISPLAY`).
 
-Con «Estadísticas de video» activado, la pantalla indica cuadros por segundo, cuánto tiempo pasa cada cuadro dentro del decodificador, el bitrate, el decodificador y el modo de baja latencia que aceptó. Si el tiempo de decodificación es de varios cuadros enteros (33 ms o más a 60 fps), ese decodificador está reteniendo cuadros.
+Con «Estadísticas» activado, la pantalla indica cuadros por segundo, cuánto tiempo pasa cada cuadro dentro del decodificador, el bitrate, los cuadros saltados, el decodificador y el modo de baja latencia que aceptó, y la ida y vuelta por la red de los mensajes de control (de la secundaria a la principal y de regreso, con el máximo del último segundo). Si el tiempo de decodificación es de varios cuadros enteros (33 ms o más a 60 fps), los cuadros se están acumulando en algún punto. En el modo mando solo aparece la ida y vuelta: la mitad, más o menos, es lo que tarda un botón en llegar, y un máximo alto delata las pausas del wifi.
 
 ## Compilar
 
@@ -132,11 +142,11 @@ keytool -genkeypair -keystore keystore\release.jks -storetype PKCS12 -alias pant
 
 `keystore/` está en `.gitignore`. Si el historial del portapapeles de Windows está activo (Win+V), borra esas entradas después de pegarlas.
 
-Para publicar desde GitHub, guarda en el entorno `release` del repositorio (Settings, Environments) los secretos `KEYSTORE_BASE64` (el `.jks` en base64) y `KEYSTORE_PASSWORD` (contenido de `pass.txt`). Luego, en Actions, «Publicar versión», «Run workflow» con la versión (por ejemplo `v0.5`); empujar una etiqueta con ese nombre hace lo mismo. El flujo `release.yml` corre las pruebas en la JVM, comprueba que la versión coincida con `versionName` de `AndroidManifest.xml`, compila, firma, publica el APK con su SHA-256 en Releases y borra la llave del runner. Antes de cada versión, sube `versionCode` y `versionName`.
+Para publicar desde GitHub, guarda en el entorno `release` del repositorio (Settings, Environments) los secretos `KEYSTORE_BASE64` (el `.jks` en base64) y `KEYSTORE_PASSWORD` (contenido de `pass.txt`). Luego, en Actions, «Publicar versión», «Run workflow» con la versión (por ejemplo `v0.6`); empujar una etiqueta con ese nombre hace lo mismo. El flujo `release.yml` corre las pruebas en la JVM, comprueba que la versión coincida con `versionName` de `AndroidManifest.xml`, compila, firma, publica el APK con su SHA-256 en Releases y borra la llave del runner. Antes de cada versión, sube `versionCode` y `versionName`.
 
 ## Pruebas
 
-`test/` contiene un adbd simulado que verifica la autorización RSA como lo hace adbd, la copia de archivos, el arranque de los dos servidores, el video, los mensajes de control y UHID, la lista de apps y la consulta de versión de la principal, también sobre un socket TCP como el modo sin cable, con sus servicios `tcpip:` y `usb:`, y dentro de TLS 1.3 como la depuración inalámbrica (con una llave emparejada, con una desconocida y sin identidad). Empareja contra un servidor en Java que sigue el protocolo de AOSP, con el código correcto y con uno equivocado, y compara los mensajes SPAKE2 y el cifrado del emparejamiento con vectores sacados de BoringSSL y AOSP. Además recorre el descriptor HID como un analizador, simula toques sobre la geometría de los dos diseños, lee la salida de `ip -4 -o addr show`, interpreta respuestas mDNS, ordena las direcciones donde buscar a la principal y traduce un mando físico al reporte HID. `tools/cruce_aosp/cruce_aosp.sh` hace la prueba contra el código real de AOSP y BoringSSL (ver «Sin cable»).
+`test/` contiene un adbd simulado que verifica la autorización RSA como lo hace adbd, la copia de archivos, el arranque de los dos servidores, el video, los mensajes de control y UHID, la lista de apps y la consulta de versión de la principal, también sobre un socket TCP como el modo sin cable, con sus servicios `tcpip:` y `usb:`, y dentro de TLS 1.3 como la depuración inalámbrica (con una llave emparejada, con una desconocida y sin identidad). Empareja contra un servidor en Java que sigue el protocolo de AOSP, con el código correcto y con uno equivocado, y compara los mensajes SPAKE2 y el cifrado del emparejamiento con vectores sacados de BoringSSL y AOSP. Además recorre el descriptor HID como un analizador, simula toques sobre la geometría de los tres diseños (que nada se encime ni se salga de la pantalla en varios tamaños), lee la salida de `ip -4 -o addr show`, interpreta respuestas mDNS, ordena las direcciones donde buscar a la principal y traduce un mando físico al reporte HID. `tools/cruce_aosp/cruce_aosp.sh` hace la prueba contra el código real de AOSP y BoringSSL (ver «Sin cable»).
 
 ```
 ./tools/deps.sh
@@ -164,10 +174,11 @@ java -cp build/jvm:$CP io.github.isoledadss.dualscreen.test.SelfTest
 - Sin cable hay más retraso que por cable, y depende de la señal.
 - La depuración inalámbrica no funciona mientras la principal comparte su punto de acceso; ahí queda «Preparar el principal por cable», que hay que repetir después de cada reinicio.
 - La conexión cifrada no se ha probado todavía en un Moto Z2 Play con Android 8: Conscrypt firmando con una llave del Keystore depende de cómo cada fabricante implementó el Keymaster.
+- Nada va por Bluetooth. El video no cabe: Bluetooth da unos pocos Mbps en el mejor caso y ADB no viaja por él. Un modo mando por Bluetooth sí sería posible, como un mando Bluetooth cualquiera y sin depuración, pero necesita `BluetoothHidDevice`, de Android 9, en la secundaria.
 
 ## Contribuir
 
-Cada push y pull request pasa por `build.yml`: pruebas en la JVM, la comparación del SPS contra FFmpeg y la compilación del APK. Un cambio que rompa alguna de las tres no se integra. Para reportar un problema de latencia, incluye lo que muestra «Estadísticas de video» y el modelo de los dos teléfonos.
+Cada push y pull request pasa por `build.yml`: pruebas en la JVM, la comparación del SPS contra FFmpeg y la compilación del APK. Un cambio que rompa alguna de las tres no se integra. Para reportar un problema de latencia, incluye lo que muestra «Estadísticas» y el modelo de los dos teléfonos.
 
 ## Créditos
 
@@ -175,7 +186,7 @@ Cada push y pull request pasa por `build.yml`: pruebas en la JVM, la comparació
 - [Barlow](https://github.com/jpt/barlow) (SIL Open Font License 1.1): la tipografía de la app, en `assets/fuentes/`, con su licencia en `licencias/Barlow-OFL.txt`.
 - [Conscrypt](https://github.com/google/conscrypt) (Apache 2.0), con BoringSSL: TLS 1.3 para la depuración inalámbrica. Avisos en `licencias/Conscrypt-NOTICE.txt`; el APK lleva las licencias en `assets/licencias/`.
 - El emparejamiento sigue el protocolo de adb en AOSP y la variante de SPAKE2 de BoringSSL (los dos Apache 2.0); el código Java es propio.
-- Las claves de baja latencia por fabricante se tomaron de lo que documenta [Moonlight para Android](https://github.com/moonlight-stream/moonlight-android); no se copió su código.
+- Las claves de baja latencia por fabricante, el reloj al máximo en Qualcomm, la forma de presentar los cuadros y los candados de wifi siguen lo que hace [Moonlight para Android](https://github.com/moonlight-stream/moonlight-android); no se copió su código.
 
 ## Licencia
 
