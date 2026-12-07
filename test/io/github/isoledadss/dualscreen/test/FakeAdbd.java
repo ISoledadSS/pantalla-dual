@@ -48,6 +48,10 @@ final class FakeAdbd {
     final ByteArrayOutputStream padControlBytes = new ByteArrayOutputStream();
     final List<String> closedServices = Collections.synchronizedList(new ArrayList<String>());
     volatile int authPrompts;
+    /** TLS handshakes that ended with an accepted client (wireless debugging). */
+    volatile int tlsSessions;
+    /** With a context, behaves like wireless debugging: STLS after CNXN, then TLS 1.3. */
+    volatile javax.net.ssl.SSLContext tlsServer;
     volatile int okaysFromHost;
     volatile int writesToHost;
     volatile String error;
@@ -109,13 +113,15 @@ final class FakeAdbd {
                 try {
                     Socket s = serverSocket.accept();
                     final OutputStream out = s.getOutputStream();
-                    new DeviceConnection(s.getInputStream(), new Sink() {
+                    DeviceConnection d = new DeviceConnection(s.getInputStream(), new Sink() {
                         @Override
                         public void transfer(byte[] data) throws IOException {
                             out.write(data);
                             out.flush();
                         }
-                    }).run();
+                    });
+                    d.raw = s;
+                    d.run();
                 } catch (Exception e) {
                     if (error == null) {
                         error = e.toString();
@@ -159,8 +165,10 @@ final class FakeAdbd {
     }
 
     private final class DeviceConnection {
-        private final DataInputStream in;
-        private final Sink out;
+        private DataInputStream in;
+        private Sink out;
+        /** The TCP socket, when there is one: TLS goes on top of it. */
+        Socket raw;
         private final Map<Integer, Stream> byDeviceId = new HashMap<Integer, Stream>();
         private int nextId = 1000;
         /** One simulated scrcpy server per scid, keyed by its socket name. */
@@ -222,6 +230,28 @@ final class FakeAdbd {
             Msg cnxn = read();
             if (cnxn.cmd != AdbProtocol.A_CNXN || cnxn.arg0 != AdbProtocol.A_VERSION) {
                 throw new IllegalStateException("CNXN inicial inválido");
+            }
+            javax.net.ssl.SSLContext tls = tlsServer;
+            if (tls != null && raw != null) {
+                send(AdbProtocol.A_STLS, AdbProtocol.A_STLS_VERSION, 0, null);
+                Msg answer = read();
+                if (answer.cmd != AdbProtocol.A_STLS || answer.arg0 != AdbProtocol.A_STLS_VERSION) {
+                    throw new IllegalStateException("se esperaba STLS del cliente");
+                }
+                javax.net.ssl.SSLSocket ssl = TestTls.accept(tls, raw);
+                in = new DataInputStream(ssl.getInputStream());
+                final OutputStream o = ssl.getOutputStream();
+                out = new Sink() {
+                    @Override
+                    public void transfer(byte[] data) throws IOException {
+                        o.write(data);
+                        o.flush();
+                    }
+                };
+                tlsSessions++;
+                byte[] banner = "device::ro.product.name=fake;ro.product.model=SM-S921B;\0".getBytes(StandardCharsets.UTF_8);
+                send(AdbProtocol.A_CNXN, AdbProtocol.A_VERSION, 1024 * 1024, banner);
+                return;
             }
             byte[] token = newToken();
             send(AdbProtocol.A_AUTH, AdbProtocol.AUTH_TOKEN, 0, token);

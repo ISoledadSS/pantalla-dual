@@ -120,12 +120,14 @@ final class WirelessLink {
     }
 
     /**
-     * A socket that goes out by the wifi. Without this, if the wifi has no internet (the main phone's
-     * hotspot without mobile data), Android sends it by mobile data and it never arrives.
+     * A socket for {@code ip}: tied to the wifi when {@code ip} is on it. Without this, if the wifi
+     * has no internet (a hotspot without mobile data), Android sends it by mobile data and it never
+     * arrives. Addresses elsewhere (this phone's own hotspot) keep the normal routes.
      */
-    private static Socket socketOn(Wifi wifi) {
+    static Socket socketFor(Wifi wifi, String ip) {
         Socket s = new Socket();
-        if (wifi != null) {
+        if (wifi != null && wifi.local.ip != null
+                && Wireless.sameSubnet(ip, wifi.local.ip, wifi.local.prefix)) {
             try {
                 wifi.network.bindSocket(s);
             } catch (IOException | RuntimeException ignored) {
@@ -139,7 +141,7 @@ final class WirelessLink {
     static String probe(Context context, List<String> candidates, int timeoutMs) {
         Wifi wifi = wifi(context);
         for (String ip : candidates) {
-            Socket s = socketOn(wifi);
+            Socket s = socketFor(wifi, ip);
             try {
                 s.connect(new InetSocketAddress(ip, SocketTransport.DEFAULT_PORT), timeoutMs);
                 return ip;
@@ -166,7 +168,7 @@ final class WirelessLink {
         IOException last = null;
         for (String ip : candidates) {
             try {
-                return SocketTransport.connect(socketOn(wifi), ip, SocketTransport.DEFAULT_PORT, timeoutMs);
+                return SocketTransport.connect(socketFor(wifi, ip), ip, SocketTransport.DEFAULT_PORT, timeoutMs);
             } catch (IOException e) {
                 last = e;
             }

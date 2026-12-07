@@ -5,6 +5,7 @@ package io.github.isoledadss.dualscreen.adb;
 
 import java.io.Closeable;
 import java.io.IOException;
+import javax.net.ssl.SSLException;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.util.ArrayList;
@@ -12,7 +13,10 @@ import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/** Host side of the ADB protocol over a byte transport: USB, or a socket to adbd after "adb tcpip" (no TLS). */
+/**
+ * Host side of the ADB protocol over a byte transport: USB, a socket to adbd after "adb tcpip",
+ * or wireless debugging, where adbd switches the socket to TLS right after CNXN.
+ */
 public final class AdbConnection implements Closeable {
 
     public interface AuthListener {
@@ -24,7 +28,8 @@ public final class AdbConnection implements Closeable {
         void onDisconnected(IOException cause);
     }
 
-    private final AdbTransport transport;
+    /** Replaced once if adbd asks for TLS; the watchdog closes whichever is current. */
+    private volatile AdbTransport transport;
     private final ConcurrentHashMap<Integer, AdbStream> streams = new ConcurrentHashMap<Integer, AdbStream>();
     private final AtomicInteger nextLocalId = new AtomicInteger(1);
     private final Object writeLock = new Object();
@@ -46,6 +51,15 @@ public final class AdbConnection implements Closeable {
      */
     public static AdbConnection connect(AdbTransport transport, AdbSigner signer, AuthListener listener,
                                         long timeoutMs) throws IOException {
+        return connect(transport, signer, null, listener, timeoutMs);
+    }
+
+    /**
+     * Same, accepting TLS if adbd asks for it (wireless debugging): {@code tls} is the identity
+     * that pairing registered.
+     */
+    public static AdbConnection connect(AdbTransport transport, AdbSigner signer, AdbTlsIdentity tls,
+                                        AuthListener listener, long timeoutMs) throws IOException {
         final AdbConnection c = new AdbConnection(transport);
         final boolean[] state = new boolean[2]; // [0] = finished, [1] = timed out
         final long deadline = System.currentTimeMillis() + timeoutMs;
@@ -79,7 +93,7 @@ public final class AdbConnection implements Closeable {
         watchdog.setDaemon(true);
         watchdog.start();
         try {
-            c.handshake(signer, listener);
+            c.handshake(signer, tls, listener);
         } catch (IOException e) {
             boolean timedOut;
             synchronized (state) {
@@ -100,13 +114,24 @@ public final class AdbConnection implements Closeable {
         return c;
     }
 
-    private void handshake(AdbSigner signer, AuthListener listener) throws IOException {
+    private void handshake(AdbSigner signer, AdbTlsIdentity tls, AuthListener listener) throws IOException {
         byte[] banner = "host::\0".getBytes(StandardCharsets.UTF_8);
         sendMessage(AdbProtocol.A_CNXN, AdbProtocol.A_VERSION, AdbProtocol.MAX_PAYLOAD_IN, banner, 0, banner.length);
         boolean signatureSent = false;
         boolean keySent = false;
+        boolean inTls = false;
         while (true) {
-            Message m = readMessage();
+            Message m;
+            try {
+                m = readMessage();
+            } catch (SSLException e) {
+                // In TLS 1.3 the client finishes its handshake before adbd checks our certificate;
+                // a rejection only shows up here, as an alert on the first read.
+                if (inTls) {
+                    throw new IOException(NOT_PAIRED, e);
+                }
+                throw e;
+            }
             if (m.command == AdbProtocol.A_CNXN) {
                 int deviceMax = m.arg1;
                 maxPayloadOut = Math.max(1024, Math.min(deviceMax, AdbProtocol.MAX_PAYLOAD_OUT));
@@ -114,8 +139,18 @@ public final class AdbConnection implements Closeable {
                 return;
             }
             if (m.command == AdbProtocol.A_STLS) {
-                throw new IOException("El teléfono principal pidió una conexión cifrada (la depuración inalámbrica de "
-                        + "Android 11), que esta app todavía no usa");
+                if (inTls || tls == null || !(transport instanceof SocketTransport)) {
+                    throw new IOException("El teléfono principal pidió una conexión cifrada: empareja este teléfono "
+                            + "con el código de la depuración inalámbrica");
+                }
+                sendMessage(AdbProtocol.A_STLS, AdbProtocol.A_STLS_VERSION, 0, null, 0, 0);
+                try {
+                    transport = ((SocketTransport) transport).startTls(tls);
+                } catch (SSLException e) {
+                    throw new IOException(NOT_PAIRED, e);
+                }
+                inTls = true;
+                continue;
             }
             if (m.command != AdbProtocol.A_AUTH || m.arg0 != AdbProtocol.AUTH_TOKEN) {
                 continue;
@@ -140,6 +175,9 @@ public final class AdbConnection implements Closeable {
             }
         }
     }
+
+    public static final String NOT_PAIRED = "El teléfono principal no reconoce a este. Empareja otra vez con el "
+            + "código de la depuración inalámbrica.";
 
     private void startReader() {
         Thread reader = new Thread(new Runnable() {
@@ -206,12 +244,13 @@ public final class AdbConnection implements Closeable {
     }
 
     private Message readMessage() throws IOException {
+        AdbTransport t = transport;
         byte[] header = new byte[AdbProtocol.HEADER_SIZE];
-        transport.readFully(header, 0, header.length);
+        t.readFully(header, 0, header.length);
         AdbProtocol.Header h = AdbProtocol.decodeHeader(header);
         byte[] payload = new byte[h.length];
         if (h.length > 0) {
-            transport.readFully(payload, 0, h.length);
+            t.readFully(payload, 0, h.length);
         }
         return new Message(h.command, h.arg0, h.arg1, payload);
     }

@@ -3,6 +3,8 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Builds Pantalla Dual without Gradle: aapt, javac, dx, zipalign, apksigner (Ubuntu packages).
+# The one dependency, Conscrypt (TLS 1.3 for wireless debugging), comes from tools/deps.sh,
+# checked against its SHA-256.
 #
 # Signing: keystore/release.jks with its password in keystore/pass.txt, or the paths in
 # KEYSTORE and KEYSTORE_PASS_FILE. Without them, a local test key is created in
@@ -30,17 +32,27 @@ if [ ! -f "$KS" ]; then
   fi
 fi
 
-rm -rf "$OUT"
-mkdir -p "$OUT/gen" "$OUT/classes"
+./tools/deps.sh --solo-android
+CONSCRYPT=build/deps/conscrypt-android
 
-aapt package -f -m -J "$OUT/gen" -M AndroidManifest.xml -S res -A assets -I "$AJ" -F "$OUT/resources.apk"
-javac -Xlint:all -Xlint:-options -Werror -source 8 -target 8 -bootclasspath "$AJ" -d "$OUT/classes" \
-  $(find src "$OUT/gen" -name '*.java') 2>&1 | grep -v '^Picked up' || true
+rm -rf "$OUT"
+mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/assets/licencias" "$OUT/lib"
+
+# Licenses travel inside the APK, next to the fonts and the native code they cover.
+cp -r assets/. "$OUT/assets/"
+cp licencias/* NOTICE "$OUT/assets/licencias/"
+
+aapt package -f -m -J "$OUT/gen" -M AndroidManifest.xml -S res -A "$OUT/assets" -I "$AJ" -F "$OUT/resources.apk"
+javac -Xlint:all -Xlint:-options -Werror -source 8 -target 8 -bootclasspath "$AJ" -cp "$CONSCRYPT/conscrypt.jar" \
+  -d "$OUT/classes" $(find src third_party "$OUT/gen" -name '*.java') 2>&1 | grep -v '^Picked up' || true
 test -f "$OUT/classes/io/github/isoledadss/dualscreen/android/MainActivity.class"
-dalvik-exchange --dex --min-sdk-version=24 --output="$OUT/classes.dex" "$OUT/classes" 2>&1 | grep -v '^Picked up' || true
+dalvik-exchange --dex --min-sdk-version=24 --output="$OUT/classes.dex" "$OUT/classes" "$CONSCRYPT/conscrypt.jar" \
+  2>&1 | grep -v '^Picked up' || true
 test -f "$OUT/classes.dex"
+cp -r "$CONSCRYPT/jni/." "$OUT/lib/"
 cp "$OUT/resources.apk" "$OUT/unsigned.apk"
-(cd "$OUT" && aapt add unsigned.apk classes.dex > /dev/null)
+(cd "$OUT" && aapt add unsigned.apk classes.dex lib/arm64-v8a/libconscrypt_jni.so \
+  lib/armeabi-v7a/libconscrypt_jni.so > /dev/null)
 zipalign -f -p 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 apksigner sign --ks "$KS" --ks-pass "file:$KS_PASS" --min-sdk-version 24 \
   --out "$OUT/PantallaDual.apk" "$OUT/aligned.apk" 2>&1 | grep -v '^Picked up' || true

@@ -20,3 +20,20 @@ La tipografía de la app es Barlow, incluida sin modificar en assets/fuentes/:
     Barlow
     Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
     Licencia SIL Open Font License 1.1: licencias/Barlow-OFL.txt
+
+Para la depuración inalámbrica (TLS 1.3 en Android 7 a 9), el APK incluye Conscrypt,
+con su código nativo (BoringSSL), descargado de Maven Central y verificado por SHA-256:
+
+    Conscrypt 2.10.0
+    Copyright 2016 The Android Open Source Project
+    Licencia Apache 2.0; avisos en licencias/Conscrypt-NOTICE.txt
+    https://github.com/google/conscrypt
+    Modificación: se reemplaza la clase org.conscrypt.metrics.StatsLogImpl por una
+    que no registra estadísticas (third_party/conscrypt), para poder convertirla a
+    dex con minSdk 24.
+
+El emparejamiento sigue el protocolo de adb en AOSP (pairing_auth y
+pairing_connection, Licencia Apache 2.0) y la variante de SPAKE2 de BoringSSL
+(crypto/curve25519/spake25519.cc, Copyright The BoringSSL Authors, Licencia
+Apache 2.0). La implementación en Java de este repositorio es propia; no copia
+su código.

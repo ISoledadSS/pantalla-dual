@@ -50,6 +50,11 @@ final class HomeScreen {
         /** Cable or wireless was chosen (already saved). */
         void onLinkChanged(boolean wireless);
 
+        /** Wireless debugging: pair with the 6-digit code. */
+        void onPair();
+
+        void onForgetPairing();
+
         void onPrepareWireless();
 
         void onStopWireless();
@@ -82,16 +87,22 @@ final class HomeScreen {
             + "modo emulador abre el menú, igual que el botón ···.";
 
     private static final String HELP_WIRELESS = "Sirve cuando el cable no puede ir en este teléfono, como con el "
-            + "Moto Gamepad puesto, que tapa su puerto USB.\n"
-            + "1. Conecta los teléfonos por cable como siempre (sin el Moto Gamepad), elige arriba «Inalámbrica» y "
-            + "toca «Preparar el principal por cable».\n"
-            + "2. Quita el cable. En el principal, enciende el punto de acceso (en Samsung: Ajustes, Conexiones, "
-            + "Mobile Hotspot y Anclaje a red) y conecta este teléfono a esa red. También funciona si los dos están "
-            + "en el mismo wifi.\n"
-            + "3. Pon el mando y elige un modo.\n\n"
-            + "El principal deja de escuchar por red cuando lo reinicias; entonces hay que prepararlo otra vez por "
-            + "cable. La imagen va directo de un teléfono al otro, sin pasar por internet, aunque con un poco más de "
-            + "retraso que por cable.";
+            + "Moto Gamepad puesto, que tapa su puerto USB. Usa la depuración inalámbrica del principal (Android 11 "
+            + "o superior), cifrada.\n"
+            + "1. Pon los dos teléfonos en el mismo wifi. Fuera de casa, enciende el punto de acceso de este "
+            + "teléfono y conecta el principal a él. El punto de acceso del principal no sirve: Android no enciende "
+            + "la depuración inalámbrica mientras él comparte su conexión.\n"
+            + "2. En el principal, en Opciones de desarrollador, enciende «Depuración inalámbrica» y, cuando "
+            + "pregunte, marca «Permitir siempre en esta red».\n"
+            + "3. Elige arriba «Inalámbrica» y toca «Emparejar con código». En el principal, dentro de Depuración "
+            + "inalámbrica, toca la opción de vincular el dispositivo con un código y escribe aquí los 6 dígitos. "
+            + "Esto se hace una sola vez.\n"
+            + "4. Pon el mando y elige un modo: la app encuentra sola al principal.\n\n"
+            + "Con Android 17, la depuración inalámbrica vuelve a encenderse sola en las redes que permitiste; si "
+            + "no, enciéndela con su mosaico de ajustes rápidos (Opciones de desarrollador, mosaicos para "
+            + "desarrolladores). Si pasa una semana sin usarlo, el principal olvida este teléfono y hay que "
+            + "emparejar otra vez. La imagen va directo de un teléfono al otro, sin pasar por internet, aunque con "
+            + "algo más de retraso que por cable.";
 
     private static final String HELP_EMULATORS = "Azahar (3DS): en Ajustes, Diseño, elige «Single Screen» para la "
             + "pantalla horizontal y «Bottom Screen» para la pantalla secundaria. Para los controles: Ajustes, "
@@ -113,10 +124,13 @@ final class HomeScreen {
             + "principal mientras la depuración USB esté activa. En las opciones de desarrollador, «Revocar "
             + "autorizaciones de depuración USB» borra la llave. En Samsung, vuelve a encender el Bloqueador "
             + "automático.\n\n"
-            + "Sin cable, el principal acepta conexiones de depuración por la red, sin cifrar, hasta que lo reinicies "
-            + "o toques «Dejar de escuchar por red». Nadie lo controla sin una llave autorizada, pero alguien en la "
-            + "misma red podría ver la imagen que viaja. Úsalo en el punto de acceso del principal, con contraseña, y "
-            + "no en redes públicas. Si el principal pide permitir la depuración y no fuiste tú, recházalo.\n\n"
+            + "Sin cable, con la depuración inalámbrica todo va cifrado y solo entra el teléfono emparejado; la "
+            + "llave vive en el Keystore de este teléfono y no sale de ahí. Aun así, enciéndela solo en redes "
+            + "tuyas, no en redes públicas, y apágala cuando no la uses. Si el principal muestra un aviso de "
+            + "depuración o de vinculación que no esperabas, recházalo.\n\n"
+            + "«Preparar el principal por cable» es distinto: deja la depuración abierta por la red, sin cifrar, "
+            + "hasta que lo reinicies o toques «Dejar de escuchar por red». Nadie lo controla sin una llave "
+            + "autorizada, pero alguien en la misma red podría ver la imagen que viaja.\n\n"
             + "Internet solo se usa una vez, para descargar el servidor de scrcpy, que se verifica con su huella "
             + "SHA-256. Sin cable, la conexión entre los teléfonos va por la red local.";
 
@@ -139,6 +153,8 @@ final class HomeScreen {
     private View serverSection;
     private TextView downloadButton;
     private View wirelessSection;
+    private TextView pairedInfo;
+    private TextView forgetPairingLink;
     private TextView wirelessInfo;
     private TextView stopWirelessLink;
     private View gamepadRow;
@@ -293,6 +309,13 @@ final class HomeScreen {
 
     boolean isServerReady() {
         return serverReady;
+    }
+
+    /** Which main phone is paired; null hides the line and «Olvidar el emparejamiento». */
+    void setPairedInfo(String info) {
+        pairedInfo.setText(info == null ? "" : info);
+        pairedInfo.setVisibility(info == null ? View.GONE : View.VISIBLE);
+        forgetPairingLink.setVisibility(info == null ? View.GONE : View.VISIBLE);
     }
 
     /** Where the main phone listens, once it was prepared; null hides the line and «Dejar de escuchar». */
@@ -535,16 +558,42 @@ final class HomeScreen {
         return row;
     }
 
-    /** What wireless needs, under the selector: one paragraph, where the main phone listens, two links. */
+    /**
+     * What wireless needs, under the selector: pairing (the normal way), and, folded away, the
+     * older way of leaving the main phone listening after preparing it by cable.
+     */
     private View wirelessSection() {
         LinearLayout section = new LinearLayout(activity);
         section.setOrientation(LinearLayout.VERTICAL);
-        section.addView(paragraph("Para cuando el cable no puede ir en este teléfono, como con el Moto Gamepad "
-                + "puesto. Prepara el principal por cable una vez; queda escuchando por red hasta que lo reinicies.",
-                p.text2), margins(matchWrap(), 0, 12, 0, 0));
+        section.addView(paragraph("Con la depuración inalámbrica del principal (Android 11 o superior): se empareja "
+                + "una vez con un código y después se conecta solo, cifrado. Los dos deben estar en el mismo wifi; "
+                + "fuera de casa, el punto de acceso lo pone este teléfono.", p.text2), margins(matchWrap(), 0, 12, 0, 0));
+        pairedInfo = text("", 16, p.text, REGULAR);
+        pairedInfo.setLineSpacing(0f, 1.22f);
+        section.addView(pairedInfo, margins(matchWrap(), 0, 10, 0, 0));
+        TextView pair = link("Emparejar con código");
+        pair.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                actions.onPair();
+            }
+        });
+        section.addView(pair, margins(wrapWrap(), 0, 4, 0, 0));
+        forgetPairingLink = link("Olvidar el emparejamiento");
+        forgetPairingLink.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                actions.onForgetPairing();
+            }
+        });
+        section.addView(forgetPairingLink, wrapWrap());
+        setPairedInfo(null);
+
+        LinearLayout legacy = new LinearLayout(activity);
+        legacy.setOrientation(LinearLayout.VERTICAL);
         wirelessInfo = text("", 16, p.text, REGULAR);
         wirelessInfo.setLineSpacing(0f, 1.22f);
-        section.addView(wirelessInfo, margins(matchWrap(), 0, 10, 0, 0));
+        legacy.addView(wirelessInfo, margins(matchWrap(), 0, 0, 0, 4));
         TextView prepare = link("Preparar el principal por cable");
         prepare.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -552,7 +601,7 @@ final class HomeScreen {
                 actions.onPrepareWireless();
             }
         });
-        section.addView(prepare, margins(wrapWrap(), 0, 4, 0, 0));
+        legacy.addView(prepare, wrapWrap());
         stopWirelessLink = link("Dejar de escuchar por red");
         stopWirelessLink.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -560,8 +609,12 @@ final class HomeScreen {
                 actions.onStopWireless();
             }
         });
-        section.addView(stopWirelessLink, wrapWrap());
+        legacy.addView(stopWirelessLink, wrapWrap());
         setWirelessInfo(null);
+        section.addView(unfolding("Sin depuración inalámbrica", "Si el principal comparte su punto de acceso, no puede "
+                + "encender la depuración inalámbrica. Entonces prepáralo por cable: queda escuchando por red, sin "
+                + "cifrar, hasta que lo reinicies. Úsalo solo en su punto de acceso, con contraseña.", p.text2, legacy),
+                margins(matchWrap(), 0, 4, 0, 0));
         return section;
     }
 

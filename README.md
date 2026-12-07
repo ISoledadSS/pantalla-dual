@@ -30,13 +30,38 @@ En términos USB los papeles van al revés de lo que sugiere el nombre: la secun
 
 Para cuando el cable no puede ir en la secundaria. El caso que lo motivó: el Moto Gamepad tapa el puerto USB-C del Moto Z, y el puerto del propio mando solo carga.
 
-1. Con el cable conectado, elige «Inalámbrica» en Conexión y toca «Preparar el principal por cable». La app hace lo mismo que `adb tcpip 5555`: el adbd de la principal se reinicia escuchando también en el puerto 5555, hasta que la reinicies. Antes anota sus direcciones (`ip -4 -o addr show`), las de su punto de acceso y su wifi.
+### Depuración inalámbrica
+
+Con la principal en Android 11 o superior, la app usa la depuración inalámbrica de Android, la misma de `adb pair` y `adb connect`, cifrada:
+
+1. Las dos en el mismo wifi. Fuera de casa, el punto de acceso lo pone la secundaria y la principal se conecta a él. Al revés no se puede: Android solo enciende la depuración inalámbrica cuando el teléfono está conectado a un wifi como cliente, y compartir su propia conexión no cuenta.
+2. En la principal, Opciones de desarrollador, «Depuración inalámbrica», y «Permitir siempre en esta red».
+3. En la app, Conexión «Inalámbrica» y «Emparejar con código»; en la principal, la opción de vincular el dispositivo con un código. Se hace una vez.
+4. Elige un modo: la app busca a la principal por mDNS (`_adb-tls-connect._tcp`, con el nombre que dio al emparejarse) y se conecta.
+
+Cómo está hecho:
+
+- Emparejamiento, como `pairing_connection` de AOSP: TLS 1.3 en el que ningún lado revisa el certificado del otro; 64 bytes exportados de esa sesión (etiqueta `adb-label` con su NUL) se suman al código; SPAKE2 sobre edwards25519 con los puntos M y N y la corrección del escalar de BoringSSL; HKDF-SHA256 y AES-128-GCM para intercambiar la llave pública de la secundaria y el GUID de la principal. Con un código equivocado el descifrado falla y la principal no guarda nada. Mezclar la sesión TLS en el código impide reenviar el emparejamiento por otro canal.
+- Conexión: después del CNXN, adbd pide STLS; la app contesta STLS y hace TLS 1.3 presentando su certificado, y adbd compara la llave con las que conoce.
+- TLS 1.3 viene de [Conscrypt](https://github.com/google/conscrypt) (BoringSSL), incluido en el APK porque Android lo trae a partir de la versión 10 y la secundaria puede ser anterior. `tools/deps.sh` lo descarga de Maven Central y solo lo acepta con su SHA-256. Se reemplaza una clase de métricas que usa una lambda, `StatsLogImpl`, por una que no registra nada (`third_party/conscrypt`): dx no puede convertir lambdas para minSdk 24.
+- La llave de la depuración inalámbrica vive en el Android Keystore, aparte de la de USB: TLS 1.3 firma con RSA-PSS, Conscrypt hace el relleno PSS y le pide al Keystore la operación RSA sin relleno. La llave nunca sale del Keystore.
+- La búsqueda por mDNS pregunta desde el puerto 5353, para que respondan al grupo, y desde un puerto propio, al que RFC 6762 responde por unicast. Mantiene un `MulticastLock` mientras busca.
+
+La implementación de SPAKE2 y del emparejamiento es propia, en Java. `tools/cruce_aosp/cruce_aosp.sh` compila BoringSSL y el código de emparejamiento y TLS de AOSP en commits fijos y prueba contra ellos el cliente de la app: los mismos mensajes SPAKE2 con aleatoriedad fija, emparejamiento con el código correcto y con uno equivocado, y conexión con una llave autorizada y con una desconocida. Esos vectores también están en las pruebas de cada build.
+
+Android 17 vuelve a encender la depuración inalámbrica en las redes de confianza; en versiones anteriores se apaga al reiniciar o al cambiar de red, y se enciende con su mosaico de ajustes rápidos. Si una llave pasa una semana sin usarse, la principal la olvida y hay que emparejar otra vez.
+
+### Preparar por cable, sin cifrar
+
+Cuando la depuración inalámbrica no se puede usar (la principal compartiendo su punto de acceso, o con Android 10), queda el ADB clásico sobre TCP, en «Sin depuración inalámbrica»:
+
+1. Con el cable conectado, toca «Preparar el principal por cable». La app hace lo mismo que `adb tcpip 5555`: el adbd de la principal se reinicia escuchando también en el puerto 5555, hasta que la reinicies. Antes anota sus direcciones (`ip -4 -o addr show`), las de su punto de acceso y su wifi.
 2. Quita el cable, enciende el punto de acceso de la principal y conecta la secundaria a esa red, o pon las dos en el mismo wifi.
-3. Elige un modo. La secundaria prueba primero las direcciones anotadas que caen en su propia subred, luego su puerta de enlace (en el punto de acceso de la principal, la puerta de enlace es la principal) y al final las demás.
+3. Elige un modo. Si la principal no aparece emparejada, la secundaria prueba primero las direcciones anotadas que caen en su propia subred, luego su puerta de enlace (en el punto de acceso de la principal, la puerta de enlace es la principal) y al final las demás.
 
-El socket va atado a la red wifi con `Network.bindSocket`: un punto de acceso sin datos móviles no tiene internet, y Android mandaría la conexión por los datos móviles de la secundaria. La llave RSA es la misma que por cable, así que la principal no vuelve a pedir permiso. Por wifi el video va a 6 Mbps en lugar de 8, y si la secundaria pierde el wifi la sesión se cierra en vez de quedarse congelada. Si el cable sigue conectado, la app lo usa aunque esté elegido «Inalámbrica». «Dejar de escuchar por red» equivale a `adb usb`, por cable o por la misma red.
+«Dejar de escuchar por red» equivale a `adb usb`, por cable o por la misma red.
 
-Es ADB clásico sobre TCP, no la depuración inalámbrica de Android 11, que va cifrada con TLS y se empareja con un código; esa todavía no está implementada.
+En los dos casos, el socket va atado a la red wifi con `Network.bindSocket` cuando la principal está en esa subred: un wifi sin internet haría que Android mandara la conexión por los datos móviles de la secundaria. Por wifi el video va a 6 Mbps en lugar de 8, y si la secundaria pierde el wifi la sesión se cierra en vez de quedarse congelada. Si el cable sigue conectado, la app lo usa aunque esté elegido «Inalámbrica».
 
 ## Controles
 
@@ -72,9 +97,11 @@ Con «Estadísticas de video» activado, la pantalla indica cuadros por segundo,
 Sin Gradle, con paquetes de Ubuntu 24.04 (o WSL en Windows):
 
 ```
-sudo apt-get install aapt zipalign apksigner dalvik-exchange android-sdk-platform-23 openjdk-21-jdk-headless
+sudo apt-get install aapt zipalign apksigner dalvik-exchange android-sdk-platform-23 openjdk-21-jdk-headless curl zip unzip
 ./build.sh
 ```
+
+`build.sh` llama a `tools/deps.sh`, que descarga Conscrypt de Maven Central y lo rechaza si su SHA-256 no es el escrito en el script.
 
 Si no hay llave de publicación, `build.sh` crea una de prueba en `keystore/debug.jks`. La carpeta `keystore/` está en `.gitignore` y nunca debe subirse.
 
@@ -109,11 +136,13 @@ Para publicar desde GitHub, guarda en el entorno `release` del repositorio (Sett
 
 ## Pruebas
 
-`test/` contiene un adbd simulado que verifica la autorización RSA como lo hace adbd, la copia de archivos, el arranque de los dos servidores, el video, los mensajes de control y UHID, la lista de apps y la consulta de versión de la principal, también sobre un socket TCP como el modo sin cable, con sus servicios `tcpip:` y `usb:`. Además recorre el descriptor HID como un analizador, simula toques sobre la geometría de los dos diseños, lee la salida de `ip -4 -o addr show`, ordena las direcciones donde buscar a la principal y traduce un mando físico al reporte HID.
+`test/` contiene un adbd simulado que verifica la autorización RSA como lo hace adbd, la copia de archivos, el arranque de los dos servidores, el video, los mensajes de control y UHID, la lista de apps y la consulta de versión de la principal, también sobre un socket TCP como el modo sin cable, con sus servicios `tcpip:` y `usb:`, y dentro de TLS 1.3 como la depuración inalámbrica (con una llave emparejada, con una desconocida y sin identidad). Empareja contra un servidor en Java que sigue el protocolo de AOSP, con el código correcto y con uno equivocado, y compara los mensajes SPAKE2 y el cifrado del emparejamiento con vectores sacados de BoringSSL y AOSP. Además recorre el descriptor HID como un analizador, simula toques sobre la geometría de los dos diseños, lee la salida de `ip -4 -o addr show`, interpreta respuestas mDNS, ordena las direcciones donde buscar a la principal y traduce un mando físico al reporte HID. `tools/cruce_aosp/cruce_aosp.sh` hace la prueba contra el código real de AOSP y BoringSSL (ver «Sin cable»).
 
 ```
-javac -d build/jvm $(find src/io/github/isoledadss/dualscreen/adb src/io/github/isoledadss/dualscreen/scrcpy src/io/github/isoledadss/dualscreen/pad src/io/github/isoledadss/dualscreen/video test -name '*.java')
-java -cp build/jvm io.github.isoledadss.dualscreen.test.SelfTest
+./tools/deps.sh
+CP=build/deps/conscrypt-openjdk-uber-2.10.0.jar
+javac -cp $CP -d build/jvm $(find src/io/github/isoledadss/dualscreen/adb src/io/github/isoledadss/dualscreen/scrcpy src/io/github/isoledadss/dualscreen/pad src/io/github/isoledadss/dualscreen/video test -name '*.java')
+java -cp build/jvm:$CP io.github.isoledadss.dualscreen.test.SelfTest
 ```
 
 `tools/test_sps.py` compara la reescritura del SPS con FFmpeg: codifica flujos con libx264 (Baseline, Main, High con matrices de cuantización y HRD, 4:4:4, 10 bits, entrelazado, recorte y color, cabeceras repetidas), les quita el VUI o la restricción, aplica la corrección y verifica que la imagen decodificada sea idéntica y que cada campo del SPS sea el esperado. Necesita `ffmpeg` con libx264.
@@ -122,7 +151,8 @@ java -cp build/jvm io.github.isoledadss.dualscreen.test.SelfTest
 
 - Mientras está conectada, la secundaria tiene permisos de depuración sobre la principal: puede instalar apps, leer archivos accesibles a ADB y controlarla. El mando virtual actúa sobre la app que tenga el foco, no solo sobre el emulador.
 - «Permitir siempre» deja autorizada la llave de la secundaria: quien tenga ese teléfono y un cable controla la principal mientras la depuración USB esté activa. Apágala al terminar (en Samsung, vuelve a encender el Bloqueador automático). En Opciones de desarrollador, «Revocar autorizaciones de depuración USB» borra la llave.
-- Sin cable, la principal acepta conexiones ADB en el puerto 5555 de todas sus redes, sin cifrar, hasta que se reinicie o se toque «Dejar de escuchar por red» (apagar la depuración USB también la cierra). Nadie la controla sin una llave autorizada: ante una llave nueva, la principal pide permiso en pantalla, y si no fuiste tú hay que rechazarlo. Pero quien esté en la misma red puede ver el video y los toques que viajan. Úsalo en el punto de acceso de la principal, con contraseña WPA2 o WPA3, y no en redes públicas. Escucha también en los datos móviles; casi todos los operadores bloquean conexiones entrantes, pero la defensa real es la llave.
+- Con la depuración inalámbrica todo va cifrado con TLS 1.3 y la principal solo acepta llaves emparejadas o autorizadas. La autenticación va en un solo sentido: la principal comprueba a la secundaria, pero no al revés, porque adbd crea una llave TLS nueva cada vez que arranca y el propio adb de Google acepta cualquiera. Un equipo que se hiciera pasar por la principal en tu red no podría controlarla ni ver su pantalla, pero sí mostrarte una imagen falsa y recibir tus toques. Úsala en redes tuyas y apágala cuando no la uses. Si la principal muestra un aviso de depuración o de vinculación que no esperabas, recházalo.
+- Preparada por cable, la principal acepta conexiones ADB en el puerto 5555 de todas sus redes, sin cifrar, hasta que se reinicie o se toque «Dejar de escuchar por red» (apagar la depuración USB también la cierra). Nadie la controla sin una llave autorizada: ante una llave nueva, la principal pide permiso en pantalla, y si no fuiste tú hay que rechazarlo. Pero quien esté en la misma red puede ver el video y los toques que viajan. Úsalo en el punto de acceso de la principal, con contraseña WPA2 o WPA3, y no en redes públicas. Escucha también en los datos móviles; casi todos los operadores bloquean conexiones entrantes, pero la defensa real es la llave.
 - El permiso de Internet se usa para descargar el servidor de scrcpy, verificado por SHA-256, y para la conexión sin cable, que no sale de la red local.
 - La secundaria ideal es un teléfono dedicado: si ya no recibe parches de seguridad, mejor que no sea tu teléfono de todos los días.
 
@@ -131,7 +161,9 @@ java -cp build/jvm io.github.isoledadss.dualscreen.test.SelfTest
 - Apps con protección de captura (bancos, Netflix) se ven en negro en la segunda pantalla.
 - Sin audio por la secundaria: el sonido sale de la principal.
 - La principal necesita Android 10 para la pantalla virtual. El mando HID puede fallar en versiones viejas por permisos de `/dev/uhid`; la app lo avisa.
-- Sin cable hay más retraso que por cable, y depende de la señal. Después de reiniciar la principal hay que prepararla otra vez por cable.
+- Sin cable hay más retraso que por cable, y depende de la señal.
+- La depuración inalámbrica no funciona mientras la principal comparte su punto de acceso; ahí queda «Preparar el principal por cable», que hay que repetir después de cada reinicio.
+- La conexión cifrada no se ha probado todavía en un Moto Z2 Play con Android 8: Conscrypt firmando con una llave del Keystore depende de cómo cada fabricante implementó el Keymaster.
 
 ## Contribuir
 
@@ -141,6 +173,8 @@ Cada push y pull request pasa por `build.yml`: pruebas en la JVM, la comparació
 
 - [scrcpy](https://github.com/Genymobile/scrcpy) (Apache 2.0): servidor que corre en la principal y protocolo de control. Ver `NOTICE`.
 - [Barlow](https://github.com/jpt/barlow) (SIL Open Font License 1.1): la tipografía de la app, en `assets/fuentes/`, con su licencia en `licencias/Barlow-OFL.txt`.
+- [Conscrypt](https://github.com/google/conscrypt) (Apache 2.0), con BoringSSL: TLS 1.3 para la depuración inalámbrica. Avisos en `licencias/Conscrypt-NOTICE.txt`; el APK lleva las licencias en `assets/licencias/`.
+- El emparejamiento sigue el protocolo de adb en AOSP y la variante de SPAKE2 de BoringSSL (los dos Apache 2.0); el código Java es propio.
 - Las claves de baja latencia por fabricante se tomaron de lo que documenta [Moonlight para Android](https://github.com/moonlight-stream/moonlight-android); no se copió su código.
 
 ## Licencia

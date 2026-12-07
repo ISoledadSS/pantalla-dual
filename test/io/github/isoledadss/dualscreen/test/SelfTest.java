@@ -27,6 +27,8 @@ import io.github.isoledadss.dualscreen.adb.AdbServices;
 import io.github.isoledadss.dualscreen.adb.AdbSigner;
 import io.github.isoledadss.dualscreen.adb.AdbSync;
 import io.github.isoledadss.dualscreen.adb.AdbTransport;
+import io.github.isoledadss.dualscreen.adb.PairingChecks;
+import io.github.isoledadss.dualscreen.adb.PairingClient;
 import io.github.isoledadss.dualscreen.adb.BulkTransport;
 import io.github.isoledadss.dualscreen.adb.SocketTransport;
 import io.github.isoledadss.dualscreen.pad.HidGamepad;
@@ -62,6 +64,8 @@ public final class SelfTest {
         testPhysicalPad();
         testEndToEnd();
         testWirelessServices();
+        PairingChecks.run(SelfTest::check);
+        testWirelessDebugging();
         testUsb();
         System.out.println("OK: " + checks + " comprobaciones");
     }
@@ -551,6 +555,66 @@ public final class SelfTest {
         } catch (IOException expected) {
             check(true, "red: puerto cerrado falla rápido");
         }
+    }
+
+    /** Wireless debugging: pairing with the code, then ADB inside TLS 1.3, against fakes in Java. */
+    private static void testWirelessDebugging() throws Exception {
+        TestIdentity me = new TestIdentity("PantallaDual@prueba");
+
+        FakePairingServer pairing = new FakePairingServer("482916", "adb-R5CX12345-AbCdEf");
+        Thread t = pairing.serveOnce();
+        String guid = PairingClient.pair(new Socket("127.0.0.1", pairing.port()), "482916", me);
+        t.join(5000);
+        check(guid.equals("adb-R5CX12345-AbCdEf"), "emparejamiento: llega el GUID del principal");
+        check(me.publicKeyString().equals(pairing.receivedKey), "emparejamiento: el principal recibe nuestra llave");
+
+        FakePairingServer wrong = new FakePairingServer("482916", "adb-R5CX12345-AbCdEf");
+        Thread t2 = wrong.serveOnce();
+        String problem = null;
+        try {
+            PairingClient.pair(new Socket("127.0.0.1", wrong.port()), "482917", me);
+        } catch (IOException e) {
+            problem = e.getMessage();
+        }
+        t2.join(5000);
+        check(PairingClient.WRONG_CODE.equals(problem), "emparejamiento: un código equivocado se explica");
+        check(wrong.receivedKey == null, "emparejamiento: con otro código el principal no guarda nuestra llave");
+
+        TestIdentity adbd = new TestIdentity("adbd");
+        FakeAdbd d = new FakeAdbd();
+        d.tlsServer = TestTls.server(adbd, me.keys.getPublic());
+        d.serveOnce();
+        AdbConnection c = AdbConnection.connect(SocketTransport.connect("127.0.0.1", d.port(), 2000), null, me,
+                null, 5000);
+        check(c.getDeviceBanner().contains("SM-S921B"), "TLS: el CNXN llega cifrado");
+        String addresses = AdbServices.shell(c, Wireless.ADDRESSES_COMMAND, 65536);
+        check(addresses.equals(FakeAdbd.IP_ADDRESSES), "TLS: un comando por el canal cifrado");
+        check(d.tlsSessions == 1, "TLS: el principal aceptó la llave emparejada");
+        c.close();
+
+        FakeAdbd stranger = new FakeAdbd();
+        stranger.tlsServer = TestTls.server(adbd, new TestIdentity("otro").keys.getPublic());
+        stranger.serveOnce();
+        problem = null;
+        try {
+            AdbConnection.connect(SocketTransport.connect("127.0.0.1", stranger.port(), 2000), null, me, null,
+                    5000);
+        } catch (IOException e) {
+            problem = e.getMessage();
+        }
+        check(AdbConnection.NOT_PAIRED.equals(problem), "TLS: una llave sin emparejar se explica");
+
+        FakeAdbd noIdentity = new FakeAdbd();
+        noIdentity.tlsServer = TestTls.server(adbd, me.keys.getPublic());
+        noIdentity.serveOnce();
+        problem = null;
+        try {
+            AdbConnection.connect(SocketTransport.connect("127.0.0.1", noIdentity.port(), 2000), null, null, null,
+                    5000);
+        } catch (IOException e) {
+            problem = e.getMessage();
+        }
+        check(problem != null && problem.contains("empareja"), "TLS: sin emparejar, el mensaje lo dice");
     }
 
     private static void testEndToEnd() throws Exception {

@@ -35,6 +35,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import android.text.Editable;
+import android.text.InputFilter;
+import android.text.InputType;
 import android.text.TextWatcher;
 import android.util.DisplayMetrics;
 import android.util.TypedValue;
@@ -67,6 +69,7 @@ import java.util.Locale;
 
 import io.github.isoledadss.dualscreen.adb.AdbConnection;
 import io.github.isoledadss.dualscreen.adb.AdbServices;
+import io.github.isoledadss.dualscreen.adb.MdnsBrowser;
 import io.github.isoledadss.dualscreen.adb.AdbTransport;
 import io.github.isoledadss.dualscreen.adb.SocketTransport;
 import io.github.isoledadss.dualscreen.pad.HidGamepad;
@@ -411,6 +414,19 @@ public final class MainActivity extends Activity {
         }
 
         @Override
+        public void onPair() {
+            showPairingDialog();
+        }
+
+        @Override
+        public void onForgetPairing() {
+            PairedLink.forget(prefs);
+            refreshConnectionStatus();
+            setStatus(HomeScreen.NEUTRAL, "Emparejamiento olvidado", "En el principal, en Depuración inalámbrica, "
+                    + "también puedes quitar este teléfono de los dispositivos vinculados.");
+        }
+
+        @Override
         public void onPrepareWireless() {
             prepareWireless();
         }
@@ -485,37 +501,35 @@ public final class MainActivity extends Activity {
     }
 
     private void refreshWirelessStatus(boolean attached, boolean cableAdb) {
+        final boolean paired = PairedLink.isPaired(prefs);
         final boolean prepared = WirelessLink.isPrepared(prefs);
         List<Wireless.Address> saved = WirelessLink.saved(prefs);
+        home.setPairedInfo(paired ? "Emparejado con " + PairedLink.guid(prefs) + "." : null);
         home.setWirelessInfo(!prepared ? null : saved.isEmpty() ? "El principal quedó escuchando por red."
                 : "El principal escucha en " + Wireless.describe(saved) + ".");
         if (wirelessBusy) {
             return; // the task in progress owns the status line
         }
-        final List<String> candidates = WirelessLink.candidates(this, prefs);
-        if (prepared) {
-            if (candidates.isEmpty()) {
-                home.setStatus(HomeScreen.NEUTRAL, "No veo al principal en la red", WirelessLink.NOT_ON_WIFI);
-                return;
-            }
+        final List<String> candidates = prepared ? WirelessLink.candidates(this, prefs)
+                : java.util.Collections.<String>emptyList();
+        if (paired || prepared) {
             home.setStatus(HomeScreen.WORKING, "Buscando al principal en la red", null);
-        } else if (cableAdb) {
-            home.setStatus(HomeScreen.OK, "Cable conectado", "Toca «Preparar el principal por cable».");
-        } else if (attached) {
+        } else if (attached && !cableAdb) {
             home.setStatus(HomeScreen.ERROR, "Conectado, pero sin depuración USB",
                     "Actívala en las opciones de desarrollador del principal (en Samsung, apaga el Bloqueador automático).");
+            return;
         } else {
-            home.setStatus(HomeScreen.NEUTRAL, "Prepara el principal por cable",
-                    "Una vez, y otra cada que lo reinicies. Después ya no necesitas el cable.");
-        }
-        if (candidates.isEmpty()) {
+            home.setStatus(HomeScreen.NEUTRAL, "Empareja el principal",
+                    "Con el código de su depuración inalámbrica: toca «Emparejar con código», aquí abajo.");
             return;
         }
         final int generation = probeGeneration;
         Thread t = new Thread(new Runnable() {
             @Override
             public void run() {
-                final String found = WirelessLink.probe(MainActivity.this, candidates, 1500);
+                final MdnsBrowser.Service service = paired ? PairedLink.find(MainActivity.this, prefs, 3000) : null;
+                final String legacy = service == null && !candidates.isEmpty()
+                        ? WirelessLink.probe(MainActivity.this, candidates, 1500) : null;
                 ui.post(new Runnable() {
                     @Override
                     public void run() {
@@ -523,10 +537,15 @@ public final class MainActivity extends Activity {
                                 || !WirelessLink.isWireless(prefs)) {
                             return;
                         }
-                        if (found != null) {
+                        if (service != null) {
                             home.setStatus(HomeScreen.OK, "Principal encontrado en la red",
-                                    "En " + found + ". Ya no necesitas el cable: elige un modo.");
-                        } else if (prepared) {
+                                    "En " + service.address.getHostAddress() + ", con conexión cifrada. Elige un modo.");
+                        } else if (legacy != null) {
+                            home.setStatus(HomeScreen.OK, "Principal encontrado en la red",
+                                    "En " + legacy + ", sin cifrar (preparado por cable). Elige un modo.");
+                        } else if (paired) {
+                            home.setStatus(HomeScreen.NEUTRAL, "No veo al principal en la red", NOT_FOUND_PAIRED);
+                        } else {
                             home.setStatus(HomeScreen.NEUTRAL, "No veo al principal en la red",
                                     "Conecta este teléfono a su punto de acceso o al mismo wifi. Si lo reiniciaste, "
                                             + "prepáralo otra vez por cable.");
@@ -538,6 +557,10 @@ public final class MainActivity extends Activity {
         t.setDaemon(true);
         t.start();
     }
+
+    static final String NOT_FOUND_PAIRED = "En el principal, enciende la depuración inalámbrica (en Opciones de "
+            + "desarrollador o con su mosaico de ajustes rápidos). Los dos deben estar en el mismo wifi, o el "
+            + "principal conectado al punto de acceso de este teléfono.";
 
     // ------------------------------------------------------------------ wireless link
 
@@ -694,6 +717,173 @@ public final class MainActivity extends Activity {
         t.start();
     }
 
+    // ------------------------------------------------------------------ pairing
+
+    /**
+     * The code from the main phone's "pair with code" dialog. Meanwhile we look for it on the
+     * network (it announces itself while that dialog is open); if it cannot be found, the address
+     * and port that the dialog shows can be typed.
+     */
+    private void showPairingDialog() {
+        if (displayMode || home == null) {
+            return;
+        }
+        Palette palette = Palette.of(this);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(24), dp(8), dp(24), 0);
+        TextView steps = text("En el principal, en Opciones de desarrollador, Depuración inalámbrica, toca la opción "
+                + "de vincular el dispositivo con un código. Escribe aquí los 6 dígitos.", 16, palette.text2, false);
+        box.addView(steps);
+        final EditText code = new EditText(this);
+        code.setInputType(InputType.TYPE_CLASS_NUMBER);
+        code.setFilters(new InputFilter[] {new InputFilter.LengthFilter(6)});
+        code.setHint("Código de 6 dígitos");
+        code.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+        code.setLetterSpacing(0.2f);
+        box.addView(code, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        final TextView where = text("Buscando el principal en la red...", 15, palette.text2, false);
+        where.setPadding(0, dp(8), 0, 0);
+        box.addView(where);
+        final EditText address = new EditText(this);
+        address.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        address.setHint("IP y puerto, como 192.168.1.75:37123");
+        address.setVisibility(View.GONE);
+        box.addView(address, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        final AlertDialog dialog = new AlertDialog.Builder(this, palette.dark
+                ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                .setTitle("Emparejar con código")
+                .setView(box)
+                .setPositiveButton("Emparejar", null)
+                .setNegativeButton("Cancelar", null)
+                .create();
+        final MdnsBrowser.Service[] found = new MdnsBrowser.Service[1];
+        final boolean[] busy = new boolean[1];
+        final int errorColor = palette.error;
+        final int normalColor = palette.text2;
+        dialog.setOnShowListener(new android.content.DialogInterface.OnShowListener() {
+            @Override
+            public void onShow(android.content.DialogInterface d) {
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        if (busy[0]) {
+                            return;
+                        }
+                        final String c = code.getText().toString().trim();
+                        if (!c.matches("\\d{6}")) {
+                            where.setTextColor(errorColor);
+                            where.setText("Escribe los 6 dígitos del código.");
+                            return;
+                        }
+                        final String typed = address.getText().toString().trim();
+                        busy[0] = true;
+                        where.setTextColor(normalColor);
+                        where.setText("Emparejando...");
+                        startPairing(dialog, where, address, found, busy, c, typed, errorColor);
+                    }
+                });
+            }
+        });
+        dialog.show();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final MdnsBrowser.Service s = PairedLink.findPairing(MainActivity.this, 8000);
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!dialog.isShowing() || busy[0]) {
+                            return;
+                        }
+                        if (s != null) {
+                            found[0] = s;
+                            where.setText("Encontrado en " + s.address.getHostAddress() + ".");
+                        } else {
+                            where.setText("No lo encuentro en la red. Revisa que estén en el mismo wifi, o escribe "
+                                    + "la dirección IP y el puerto que muestra el principal.");
+                            address.setVisibility(View.VISIBLE);
+                        }
+                    }
+                });
+            }
+        }, "pairing-search").start();
+    }
+
+    private void startPairing(final AlertDialog dialog, final TextView where, final EditText address,
+                              final MdnsBrowser.Service[] found, final boolean[] busy, final String code,
+                              final String typed, final int errorColor) {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String error = null;
+                String guid = null;
+                try {
+                    java.net.InetAddress host;
+                    int port;
+                    if (!typed.isEmpty()) {
+                        int colon = typed.lastIndexOf(':');
+                        if (colon <= 0) {
+                            throw new IOException("Escribe la IP y el puerto separados por dos puntos.");
+                        }
+                        String ip = typed.substring(0, colon).trim();
+                        if (!ip.matches("\\d{1,3}(\\.\\d{1,3}){3}")) {
+                            throw new IOException("Esa no parece una dirección IP.");
+                        }
+                        host = java.net.InetAddress.getByName(ip);
+                        try {
+                            port = Integer.parseInt(typed.substring(colon + 1).trim());
+                        } catch (NumberFormatException e) {
+                            throw new IOException("El puerto debe ser un número.");
+                        }
+                    } else {
+                        MdnsBrowser.Service s = found[0];
+                        if (s == null) {
+                            s = PairedLink.findPairing(MainActivity.this, 5000);
+                        }
+                        if (s == null) {
+                            throw new IOException("No encuentro al principal en la red. Escribe la dirección IP y el "
+                                    + "puerto que muestra junto al código.");
+                        }
+                        host = s.address;
+                        port = s.port;
+                    }
+                    guid = PairedLink.pair(MainActivity.this, prefs, host, port, code,
+                            KeystoreTlsIdentity.loadOrCreate("PantallaDual@" + Build.MODEL));
+                } catch (IOException e) {
+                    error = e.getMessage() != null ? e.getMessage() : e.toString();
+                }
+                final String problem = error;
+                final String paired = guid;
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        busy[0] = false;
+                        if (problem != null) {
+                            where.setTextColor(errorColor);
+                            where.setText(problem);
+                            address.setVisibility(View.VISIBLE);
+                            return;
+                        }
+                        if (dialog.isShowing()) {
+                            dialog.dismiss();
+                        }
+                        if (home != null && !displayMode) {
+                            refreshConnectionStatus();
+                            probeGeneration++; // keep this message until something else changes
+                            home.setStatus(HomeScreen.OK, "Emparejado",
+                                    "El principal (" + paired + ") ya reconoce a este teléfono. Elige un modo.");
+                        }
+                    }
+                });
+            }
+        }, "pairing").start();
+    }
+
     private void refreshServerStatus() {
         new Thread(new Runnable() {
             @Override
@@ -816,6 +1006,11 @@ public final class MainActivity extends Activity {
                 return;
             }
             if (cableDevice(false) == null) {
+                if (!PairedLink.isPaired(prefs) && !WirelessLink.isPrepared(prefs)) {
+                    setStatus(HomeScreen.ERROR, "Falta emparejar el principal",
+                            "Toca «Emparejar con código», aquí abajo, con su depuración inalámbrica abierta.");
+                    return;
+                }
                 emulatorMode = emulator;
                 beginSession(null);
                 return;
@@ -899,20 +1094,23 @@ public final class MainActivity extends Activity {
             if (device != null) {
                 transport = UsbAdbTransport.open(usbManager, device);
             } else {
-                WirelessLink.Wifi wifi = WirelessLink.wifi(this);
-                sessionNetwork = wifi != null ? wifi.network : null;
-                SocketTransport socket = WirelessLink.connect(this, WirelessLink.candidates(this, prefs), 1500);
-                overlay(generation, "Conectando con el teléfono principal en " + socket.remoteAddress() + "...");
-                transport = socket;
+                transport = openWireless(generation);
+                if (transport instanceof SocketTransport) {
+                    overlay(generation, "Conectando con el teléfono principal en "
+                            + ((SocketTransport) transport).remoteAddress() + "...");
+                }
             }
             KeystoreAdbSigner signer = KeystoreAdbSigner.loadOrCreate("PantallaDual@" + Build.MODEL);
-            connection = AdbConnection.connect(transport, signer, new AdbConnection.AuthListener() {
-                @Override
-                public void onAuthorizationRequested() {
-                    overlay(generation, "En el teléfono principal aparece «¿Permitir depuración USB?». "
-                            + "Marca «Permitir siempre» y toca Permitir.");
-                }
-            }, 120000);
+            boolean tls = device == null && PairedLink.isPaired(prefs);
+            connection = AdbConnection.connect(transport, signer,
+                    tls ? KeystoreTlsIdentity.loadOrCreate("PantallaDual@" + Build.MODEL) : null,
+                    new AdbConnection.AuthListener() {
+                        @Override
+                        public void onAuthorizationRequested() {
+                            overlay(generation, "En el teléfono principal aparece «¿Permitir depuración USB?». "
+                                    + "Marca «Permitir siempre» y toca Permitir.");
+                        }
+                    }, 120000);
             final byte[] jar = ServerFile.load(this);
             if (jar == null) {
                 throw new IOException("Falta el servidor scrcpy");
@@ -1055,6 +1253,34 @@ public final class MainActivity extends Activity {
                 }
             });
         }
+    }
+
+    /**
+     * The main phone over the network: by wireless debugging if it is paired (found by its name,
+     * encrypted), otherwise where "Preparar el principal por cable" left it listening (plain).
+     */
+    private AdbTransport openWireless(int generation) throws IOException {
+        boolean paired = PairedLink.isPaired(prefs);
+        boolean prepared = WirelessLink.isPrepared(prefs);
+        if (!paired && !prepared) {
+            throw new IOException("Empareja primero el principal con el código de su depuración inalámbrica.");
+        }
+        WirelessLink.Wifi wifi = WirelessLink.wifi(this);
+        if (paired) {
+            MdnsBrowser.Service service = PairedLink.find(this, prefs, 4000);
+            if (service != null) {
+                String ip = service.address.getHostAddress();
+                sessionNetwork = wifi != null && Wireless.sameSubnet(ip, wifi.local.ip, wifi.local.prefix)
+                        ? wifi.network : null;
+                return new SocketTransport(PairedLink.open(this, service.address, service.port, 3000));
+            }
+            if (!prepared) {
+                throw new IOException("No encuentro al principal en la red. " + NOT_FOUND_PAIRED);
+            }
+            overlay(generation, "Probando donde lo preparaste por cable...");
+        }
+        sessionNetwork = wifi != null ? wifi.network : null;
+        return WirelessLink.connect(this, WirelessLink.candidates(this, prefs), 1500);
     }
 
     /**

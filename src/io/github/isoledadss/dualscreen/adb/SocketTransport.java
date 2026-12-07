@@ -13,9 +13,9 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 
 /**
- * ADB over TCP, as adbd serves it after "adb tcpip": the same messages as over USB, on a plain
- * socket. There is no TLS here, so it is only for the main phone's own hotspot or a trusted network;
- * adbd still asks for an authorized key before it answers anything.
+ * ADB over TCP. After "adb tcpip" adbd speaks plain ADB on the socket (only for a trusted network:
+ * nothing is encrypted, though adbd still asks for an authorized key). With wireless debugging
+ * (Android 11+) adbd asks for TLS right after CNXN, and {@link #startTls} switches to it.
  */
 public final class SocketTransport implements AdbTransport {
 
@@ -71,6 +71,14 @@ public final class SocketTransport implements AdbTransport {
             }
             out.flush();
         }
+    }
+
+    /**
+     * The same link inside TLS, handshake done. Only right after adbd's STLS: nothing must be
+     * waiting in our buffer, and adbd sends nothing more until our TLS hello.
+     */
+    public SocketTransport startTls(AdbTlsIdentity identity) throws IOException {
+        return new SocketTransport(AdbTls.client(socket, identity));
     }
 
     public String remoteAddress() {

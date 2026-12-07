@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- To find this phone's wifi and its gateway (the main phone, on its own hotspot). -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- To hear the main phone announce its wireless debugging (multicast DNS) on the wifi. -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <!-- Short buzz when a virtual button is pressed (can be turned off on the first page). -->
     <uses-permission android:name="android.permission.VIBRATE" />
 

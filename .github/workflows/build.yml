@@ -32,13 +32,17 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             aapt zipalign apksigner dalvik-exchange android-sdk-platform-23 ffmpeg
 
+      - name: Conscrypt (verificado por SHA-256)
+        run: ./tools/deps.sh
+
       - name: Pruebas en la JVM
         run: |
           mkdir -p build/jvm
-          javac -Xlint:all -Xlint:-options -Werror -source 8 -target 8 -d build/jvm \
+          CP=build/deps/conscrypt-openjdk-uber-2.10.0.jar
+          javac -Xlint:all -Xlint:-options -Werror -source 8 -target 8 -cp "$CP" -d build/jvm \
             $(find src/io/github/isoledadss/dualscreen/adb src/io/github/isoledadss/dualscreen/scrcpy \
                    src/io/github/isoledadss/dualscreen/pad src/io/github/isoledadss/dualscreen/video test -name '*.java')
-          java -cp build/jvm io.github.isoledadss.dualscreen.test.SelfTest
+          java -cp "build/jvm:$CP" io.github.isoledadss.dualscreen.test.SelfTest
 
       - name: Reescritura del SPS contra FFmpeg
         run: python3 tools/test_sps.py

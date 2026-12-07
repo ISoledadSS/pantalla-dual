@@ -20,6 +20,8 @@ public final class AdbProtocol {
     public static final int A_WRTE = 0x45545257;
     public static final int A_AUTH = 0x48545541;
     public static final int A_STLS = 0x534c5453;
+    /** Version in STLS: the only one adbd knows. */
+    public static final int A_STLS_VERSION = 0x01000000;
 
     /** Protocol version that lets both sides skip payload checksums. */
     public static final int A_VERSION = 0x01000001;
@@ -129,11 +131,15 @@ public final class AdbProtocol {
     }
 
     public static byte[] publicKeyPayload(BigInteger modulus, BigInteger exponent, String name) {
-        String text = base64(encodeMincryptKey(modulus, exponent)) + " " + name;
-        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+        byte[] bytes = publicKeyString(modulus, exponent, name).getBytes(StandardCharsets.UTF_8);
         byte[] out = new byte[bytes.length + 1]; // trailing NUL, as the adb host sends it
         System.arraycopy(bytes, 0, out, 0, bytes.length);
         return out;
+    }
+
+    /** "BASE64 name": one line of adb_keys, and what wireless pairing sends. */
+    public static String publicKeyString(BigInteger modulus, BigInteger exponent, String name) {
+        return base64(encodeMincryptKey(modulus, exponent)) + " " + name;
     }
 
     public static String base64(byte[] data) {
