@@ -35,7 +35,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.provider.Settings;
 import android.text.Editable;
 import android.text.InputFilter;
 import android.text.InputType;
@@ -59,7 +58,6 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.ProgressBar;
-import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -426,11 +424,6 @@ public final class MainActivity extends Activity {
         }
 
         @Override
-        public void onOpenDeveloperOptions() {
-            openDeveloperOptions();
-        }
-
-        @Override
         public void onLinkChanged(boolean wireless) {
             refreshConnectionStatus();
         }
@@ -444,8 +437,8 @@ public final class MainActivity extends Activity {
         public void onForgetPairing() {
             PairedLink.forget(prefs);
             refreshConnectionStatus();
-            setStatus(HomeScreen.NEUTRAL, "Emparejamiento olvidado", "En el principal, en Depuración inalámbrica, "
-                    + "también puedes quitar este teléfono de los dispositivos vinculados.");
+            setStatus(HomeScreen.NEUTRAL, "Emparejamiento olvidado",
+                    "Quítalo también de los dispositivos vinculados del principal.");
         }
 
         @Override
@@ -460,11 +453,12 @@ public final class MainActivity extends Activity {
 
         @Override
         public void onOpenRepository() {
-            try {
-                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://" + HomeScreen.REPOSITORY)));
-            } catch (ActivityNotFoundException e) {
-                Toast.makeText(MainActivity.this, HomeScreen.REPOSITORY, Toast.LENGTH_LONG).show();
-            }
+            openLink("https://" + HomeScreen.REPOSITORY);
+        }
+
+        @Override
+        public void onOpenHelp(String section) {
+            openLink(HomeScreen.HELP_URL + (section == null ? "" : "#" + section));
         }
     };
 
@@ -515,10 +509,9 @@ public final class MainActivity extends Activity {
                     model.isEmpty() ? "Elige un modo para empezar." : model);
         } else if (attached) {
             home.setStatus(HomeScreen.ERROR, "Conectado, pero sin depuración USB",
-                    "Actívala en las opciones de desarrollador del principal (en Samsung, apaga el Bloqueador automático).");
+                    "Actívala en el principal. En Samsung, apaga el Bloqueador automático.");
         } else {
-            home.setStatus(HomeScreen.NEUTRAL, "Conecta el teléfono principal",
-                    "Con un cable USB-C a USB-C, o con el adaptador OTG en este teléfono.");
+            home.setStatus(HomeScreen.NEUTRAL, "Conecta el teléfono principal", "Por cable, o elige «Inalámbrica».");
         }
     }
 
@@ -538,11 +531,10 @@ public final class MainActivity extends Activity {
             home.setStatus(HomeScreen.WORKING, "Buscando al principal en la red", null);
         } else if (attached && !cableAdb) {
             home.setStatus(HomeScreen.ERROR, "Conectado, pero sin depuración USB",
-                    "Actívala en las opciones de desarrollador del principal (en Samsung, apaga el Bloqueador automático).");
+                    "Actívala en el principal. En Samsung, apaga el Bloqueador automático.");
             return;
         } else {
-            home.setStatus(HomeScreen.NEUTRAL, "Empareja el principal",
-                    "Con el código de su depuración inalámbrica: toca «Emparejar con código», aquí abajo.");
+            home.setStatus(HomeScreen.NEUTRAL, "Empareja el principal", "Toca «Emparejar con código».");
             return;
         }
         final int generation = probeGeneration;
@@ -561,16 +553,15 @@ public final class MainActivity extends Activity {
                         }
                         if (service != null) {
                             home.setStatus(HomeScreen.OK, "Principal encontrado en la red",
-                                    "En " + service.address.getHostAddress() + ", con conexión cifrada. Elige un modo.");
+                                    "En " + service.address.getHostAddress() + ", cifrado.");
                         } else if (legacy != null) {
                             home.setStatus(HomeScreen.OK, "Principal encontrado en la red",
-                                    "En " + legacy + ", sin cifrar (preparado por cable). Elige un modo.");
+                                    "En " + legacy + ", sin cifrar.");
                         } else if (paired) {
                             home.setStatus(HomeScreen.NEUTRAL, "No veo al principal en la red", NOT_FOUND_PAIRED);
                         } else {
                             home.setStatus(HomeScreen.NEUTRAL, "No veo al principal en la red",
-                                    "Conecta este teléfono a su punto de acceso o al mismo wifi. Si lo reiniciaste, "
-                                            + "prepáralo otra vez por cable.");
+                                    "Revisa el wifi. Si lo reiniciaste, prepáralo otra vez por cable.");
                         }
                     }
                 });
@@ -580,9 +571,7 @@ public final class MainActivity extends Activity {
         t.start();
     }
 
-    static final String NOT_FOUND_PAIRED = "En el principal, enciende la depuración inalámbrica (en Opciones de "
-            + "desarrollador o con su mosaico de ajustes rápidos). Los dos deben estar en el mismo wifi, o el "
-            + "principal conectado al punto de acceso de este teléfono.";
+    static final String NOT_FOUND_PAIRED = "Enciende su depuración inalámbrica y revisa que estén en el mismo wifi.";
 
     // ------------------------------------------------------------------ wireless link
 
@@ -598,11 +587,10 @@ public final class MainActivity extends Activity {
         if (explain) {
             if (somethingAttached) {
                 setStatus(HomeScreen.ERROR, "Conectado, pero sin depuración USB",
-                        "Actívala en las opciones de desarrollador del principal (en Samsung, apaga el Bloqueador automático).");
+                        "Actívala en el principal. En Samsung, apaga el Bloqueador automático.");
             } else {
                 setStatus(HomeScreen.ERROR, "No encuentro el teléfono principal",
-                        "Revisa que el cable transmita datos. Con USB-C a USB-C, en Ajustes, Dispositivos conectados, "
-                                + "USB, elige «USB controlado por: Este dispositivo».");
+                        "Revisa el cable. Con USB-C a USB-C, elige «USB controlado por: Este dispositivo».");
             }
         }
         return null;
@@ -754,8 +742,8 @@ public final class MainActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(24), dp(8), dp(24), 0);
-        TextView steps = text("En el principal, en Opciones de desarrollador, Depuración inalámbrica, toca la opción "
-                + "de vincular el dispositivo con un código. Escribe aquí los 6 dígitos.", 16, palette.text2, false);
+        TextView steps = text("En el principal: Depuración inalámbrica, vincular con código. Escribe aquí los 6 "
+                + "dígitos.", 16, palette.text2, false);
         box.addView(steps);
         final EditText code = new EditText(this);
         code.setInputType(InputType.TYPE_CLASS_NUMBER);
@@ -1022,7 +1010,7 @@ public final class MainActivity extends Activity {
         boolean emulator = mode == MODE_EMULATOR;
         boolean pad = mode == MODE_CONTROLLER;
         if (!ServerFile.isReady(this)) {
-            setStatus(HomeScreen.ERROR, "Falta el servidor de scrcpy", "Descárgalo con el botón «Descargar», aquí abajo.");
+            setStatus(HomeScreen.ERROR, "Falta el servidor de scrcpy", "Descárgalo aquí abajo.");
             return;
         }
         if (WirelessLink.isWireless(prefs)) {
@@ -1231,15 +1219,8 @@ public final class MainActivity extends Activity {
                         dec.setSurface(currentSurface);
                     }
                     dec.start();
-                    showOverlay(!emulatorMode
-                            ? "Pantalla lista. Toca ··· y luego Apps para abrir aquí una app del teléfono principal."
-                            : pc != null && physicalPadMode
-                            ? "Listo. Abre el emulador en " + name + ": la pantalla de abajo aparecerá aquí. "
-                            + "El mando de este teléfono ya funciona como un mando conectado al principal."
-                            : pc != null
-                            ? "Listo. Abre el emulador en " + name + ": la pantalla de abajo aparecerá aquí. "
-                            + "Los controles ya funcionan como un mando conectado al teléfono principal."
-                            : "Listo. Abre el emulador en " + name + ": la pantalla de abajo aparecerá aquí.", false);
+                    showOverlay(emulatorMode ? "Listo. Abre el emulador en el principal."
+                            : "Listo. Toca ··· y luego Apps.", false);
                     Toast.makeText(MainActivity.this, emulatorMode
                             ? "Para salir: botón ··· o tu botón Atrás."
                             : "Menú: botón ··· arriba a la derecha.", Toast.LENGTH_LONG).show();
@@ -1371,13 +1352,8 @@ public final class MainActivity extends Activity {
                     if (!sessionOverUsb) {
                         ui.postDelayed(padHeartbeat, HEARTBEAT_MS);
                     }
-                    String padName = physicalPadMode ? physicalGamepadName() : null;
-                    showOverlay("Listo. " + mainLabel(true) + " ya ve este teléfono como un control. Abre ahí "
-                            + "el emulador o el juego; la primera vez, asigna los botones en su configuración "
-                            + "de controles."
-                            + (padName == null ? "" : padName.isEmpty() ? " El mando de este teléfono también cuenta."
-                            : " El " + padName + " también cuenta."), false);
-                    ui.postDelayed(hideOverlayLater, 9000);
+                    showOverlay("Listo. " + mainLabel(true) + " ya ve este teléfono como un control.", false);
+                    ui.postDelayed(hideOverlayLater, 5000);
                     Toast.makeText(MainActivity.this, "Para salir: botón ··· o tu botón Atrás.",
                             Toast.LENGTH_LONG).show();
                 }
@@ -2331,18 +2307,12 @@ public final class MainActivity extends Activity {
         t.setShadowLayer(dp(3), 0, dp(1), Color.argb(170, 0, 0, 0));
     }
 
-    /** Developer options, or "About phone" where they are still hidden. */
-    private void openDeveloperOptions() {
+    /** A page in the browser; without one, the address in a toast so it can be typed. */
+    private void openLink(String url) {
         try {
-            startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
         } catch (ActivityNotFoundException e) {
-            try {
-                startActivity(new Intent(Settings.ACTION_DEVICE_INFO_SETTINGS));
-                Toast.makeText(this, "Toca 7 veces «Número de compilación» para activar las opciones de desarrollador.",
-                        Toast.LENGTH_LONG).show();
-            } catch (ActivityNotFoundException ignored) {
-                Toast.makeText(this, "Abre Ajustes y busca «Opciones de desarrollador».", Toast.LENGTH_LONG).show();
-            }
+            Toast.makeText(this, url, Toast.LENGTH_LONG).show();
         }
     }
 

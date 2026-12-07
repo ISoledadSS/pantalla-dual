@@ -1,7 +1,7 @@
 # Copyright 2026 ISoledadSS
 # SPDX-License-Identifier: Apache-2.0
 #
-# Publica una versión al empujar una etiqueta vX.Y (por ejemplo v0.5) o desde la pestaña Actions
+# Publica una versión al empujar una etiqueta vX.Y (por ejemplo v0.6) o desde la pestaña Actions
 # (Publicar versión, Run workflow), que crea la etiqueta sobre main. Firma con la llave de
 # publicación guardada en los secretos KEYSTORE_BASE64 (el .jks en base64) y KEYSTORE_PASSWORD,
 # de preferencia dentro del entorno "release" para que solo este trabajo pueda leerlos.
@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Versión, igual a versionName del manifiesto con una v delante (por ejemplo v0.5)'
+        description: 'Versión, igual a versionName del manifiesto con una v delante (por ejemplo v0.6)'
         required: true
         type: string
 
@@ -102,6 +102,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Las notas salen de notas/vX.Y.md si existe; si no, GitHub las arma con los commits.
+          if [ -f "notas/${TAG}.md" ]; then NOTES=(--notes-file "notas/${TAG}.md"); else NOTES=(--generate-notes); fi
           gh release create "$TAG" --target "$GITHUB_SHA" \
             "PantallaDual-${TAG}.apk" "PantallaDual-${TAG}.apk.sha256" \
-            --title "Pantalla Dual ${TAG}" --generate-notes
+            --title "Pantalla Dual ${TAG}" "${NOTES[@]}"

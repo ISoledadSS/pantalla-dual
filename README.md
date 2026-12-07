@@ -4,6 +4,10 @@
 
 Convierte un teléfono Android viejo en la segunda pantalla de otro, o en su mando, por cable USB o por wifi. Pensada para emuladores de doble pantalla (Azahar para 3DS, melonDS con doble pantalla para DS), con controles físicos virtuales en la pantalla de abajo o con el mando que tenga conectado (como el Moto Gamepad), como mando completo para cualquier emulador o juego, y también como pantalla extendida para cualquier app.
 
+## Ayuda
+
+Cómo conectar los teléfonos, configurar los emuladores, qué significa cada mensaje y las notas de seguridad están en [Preguntas frecuentes](FAQ.md). La app no trae explicaciones: su enlace «Ayuda» abre esa página.
+
 ## Descargar
 
 Los APK firmados están en [Releases](https://github.com/ISoledadSS/pantalla-dual/releases), cada uno con su SHA-256. Los que genera la integración continua en cada cambio van firmados con una llave de prueba: sirven para probar, pero no se instalan encima de una versión publicada.
@@ -142,7 +146,7 @@ keytool -genkeypair -keystore keystore\release.jks -storetype PKCS12 -alias pant
 
 `keystore/` está en `.gitignore`. Si el historial del portapapeles de Windows está activo (Win+V), borra esas entradas después de pegarlas.
 
-Para publicar desde GitHub, guarda en el entorno `release` del repositorio (Settings, Environments) los secretos `KEYSTORE_BASE64` (el `.jks` en base64) y `KEYSTORE_PASSWORD` (contenido de `pass.txt`). Luego, en Actions, «Publicar versión», «Run workflow» con la versión (por ejemplo `v0.6`); empujar una etiqueta con ese nombre hace lo mismo. El flujo `release.yml` corre las pruebas en la JVM, comprueba que la versión coincida con `versionName` de `AndroidManifest.xml`, compila, firma, publica el APK con su SHA-256 en Releases y borra la llave del runner. Antes de cada versión, sube `versionCode` y `versionName`.
+Para publicar desde GitHub, guarda en el entorno `release` del repositorio (Settings, Environments) los secretos `KEYSTORE_BASE64` (el `.jks` en base64) y `KEYSTORE_PASSWORD` (contenido de `pass.txt`). Luego, en Actions, «Publicar versión», «Run workflow» con la versión (por ejemplo `v0.6`); empujar una etiqueta con ese nombre hace lo mismo. El flujo `release.yml` corre las pruebas en la JVM, comprueba que la versión coincida con `versionName` de `AndroidManifest.xml`, compila, firma, publica el APK con su SHA-256 en Releases y borra la llave del runner. Antes de cada versión, sube `versionCode` y `versionName`, y escribe sus notas en `notas/vX.Y.md` (si no existe, GitHub las arma con los commits).
 
 ## Pruebas
 

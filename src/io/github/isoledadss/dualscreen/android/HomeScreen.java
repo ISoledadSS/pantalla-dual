@@ -32,9 +32,9 @@ import io.github.isoledadss.dualscreen.pad.PadLayout;
 
 /**
  * The first screen, laid out like a printed page: the mark and the name over a rule, the
- * connection status and how to connect (cable or wireless), the three modes as a list, the
- * settings as rows and the help as links that unfold. No cards: only type, thin lines and one
- * blue for what can be touched.
+ * connection status and how to connect (cable or wireless), the three modes as a list and the
+ * settings as rows. No cards and no explanations: only type, thin lines and one blue for what
+ * can be touched. The help lives in FAQ.md on GitHub, one tap away.
  */
 final class HomeScreen {
 
@@ -45,8 +45,6 @@ final class HomeScreen {
         void onDownloadServer();
 
         void onPickServer();
-
-        void onOpenDeveloperOptions();
 
         /** Cable or wireless was chosen (already saved). */
         void onLinkChanged(boolean wireless);
@@ -61,6 +59,9 @@ final class HomeScreen {
         void onStopWireless();
 
         void onOpenRepository();
+
+        /** The help (FAQ.md on GitHub), at one of its sections or at the top if null. */
+        void onOpenHelp(String section);
     }
 
     static final int NEUTRAL = 0;
@@ -70,77 +71,10 @@ final class HomeScreen {
 
     static final String REPOSITORY = "github.com/ISoledadSS/pantalla-dual";
 
-    private static final String BEFORE = "El teléfono principal necesita Android 10 o superior y la depuración USB "
-            + "activada. Entre teléfonos recientes basta un cable USB-C a USB-C; si alguno es más viejo, el adaptador "
-            + "OTG va en este teléfono, con un cable que transmita datos.";
-
-    private static final String HELP_CONNECT = "1. En el principal, abre Ajustes, Acerca del teléfono (en Samsung, "
-            + "Información de software) y toca siete veces «Número de compilación». Así aparecen las opciones de "
-            + "desarrollador.\n"
-            + "2. En las opciones de desarrollador, activa «Depuración USB». En Samsung, apaga también el Bloqueador "
-            + "automático (Ajustes, Seguridad y privacidad), porque bloquea los comandos por cable.\n"
-            + "3. Conecta los teléfonos. Con un cable USB-C a USB-C, abre aquí Ajustes, Dispositivos conectados, USB, "
-            + "y en «USB controlado por» elige «Este dispositivo». Si esa opción no aparece, pon el adaptador OTG en "
-            + "este teléfono y usa un cable que transmita datos.\n"
-            + "4. Elige un modo. La primera vez, acepta aquí el permiso USB y, en el principal, marca «Permitir "
-            + "siempre» y toca «Permitir».\n\n"
-            + "Durante el uso, el botón Atrás de este teléfono es el Atrás del principal en pantalla extendida; en "
-            + "el modo emulador y en el modo mando abre el menú, igual que el botón ···.";
-
-    private static final String HELP_WIRELESS = "Sirve cuando el cable no puede ir en este teléfono, como con el "
-            + "Moto Gamepad puesto, que tapa su puerto USB. Usa la depuración inalámbrica del principal (Android 11 "
-            + "o superior), cifrada.\n"
-            + "1. Pon los dos teléfonos en el mismo wifi. Fuera de casa, enciende el punto de acceso de este "
-            + "teléfono y conecta el principal a él. El punto de acceso del principal no sirve: Android no enciende "
-            + "la depuración inalámbrica mientras él comparte su conexión.\n"
-            + "2. En el principal, en Opciones de desarrollador, enciende «Depuración inalámbrica» y, cuando "
-            + "pregunte, marca «Permitir siempre en esta red».\n"
-            + "3. Elige arriba «Inalámbrica» y toca «Emparejar con código». En el principal, dentro de Depuración "
-            + "inalámbrica, toca la opción de vincular el dispositivo con un código y escribe aquí los 6 dígitos. "
-            + "Esto se hace una sola vez.\n"
-            + "4. Pon el mando y elige un modo: la app encuentra sola al principal.\n\n"
-            + "Con Android 17, la depuración inalámbrica vuelve a encenderse sola en las redes que permitiste; si "
-            + "no, enciéndela con su mosaico de ajustes rápidos (Opciones de desarrollador, mosaicos para "
-            + "desarrolladores). Si pasa una semana sin usarlo, el principal olvida este teléfono y hay que "
-            + "emparejar otra vez. La imagen va directo de un teléfono al otro, sin pasar por internet, aunque con "
-            + "algo más de retraso que por cable. El retraso es menor en el punto de acceso de este teléfono que en "
-            + "un módem (un salto por el aire en vez de dos) y en 5 GHz que en 2.4 GHz.\n\n"
-            + "En el modo mando por wifi, este teléfono manda señales cortas cada 40 ms para que el wifi del "
-            + "principal no se duerma entre botón y botón; gasta un poco más de batería.";
-
-    private static final String HELP_EMULATORS = "Azahar (3DS): en Ajustes, Diseño, elige «Single Screen» para la "
-            + "pantalla horizontal y «Bottom Screen» para la pantalla secundaria. Para los controles: Ajustes, "
-            + "Controles, «Mapeo de Mando Automático», y toca A aquí cuando lo pida; si tu versión no lo tiene, "
-            + "asigna cada botón tocándolo aquí. Luego, en el menú del juego, apaga «Mostrar superposición de "
-            + "controles».\n\n"
-            + "melonDS con doble pantalla (DS): elige «Internal: Top, External: Bottom», usa el diseño DS y asigna "
-            + "cada botón en su configuración de entrada.\n\n"
-            + "Modo mando: el principal ve un control llamado «Pantalla Dual control virtual», con dos sticks, "
-            + "cruceta, A, B, X, Y, L, R, ZL, ZR, L3, R3, SELECT, START y HOME. En cada emulador, abre su "
-            + "configuración de controles, elige ese control si pregunta cuál, y asigna cada botón tocándolo aquí. "
-            + "Ese nombre no cambia, así que la asignación se guarda para la próxima vez.";
-
-    private static final String HELP_MAIN = "Aquí no hace falta la app. Activa la depuración USB en este teléfono "
-            + "y conecta el otro, el que tiene la app, con el adaptador OTG.";
-
-    private static final String SECURITY = "Mientras está conectado, este teléfono controla el principal con "
-            + "permisos de depuración. Al terminar, apaga la depuración USB del principal.";
-
-    private static final String HELP_SECURITY = "El mando virtual actúa sobre la app que tenga el foco, no solo "
-            + "sobre el emulador.\n\n"
-            + "«Permitir siempre» deja autorizada la llave de este teléfono: quien lo tenga y un cable controla el "
-            + "principal mientras la depuración USB esté activa. En las opciones de desarrollador, «Revocar "
-            + "autorizaciones de depuración USB» borra la llave. En Samsung, vuelve a encender el Bloqueador "
-            + "automático.\n\n"
-            + "Sin cable, con la depuración inalámbrica todo va cifrado y solo entra el teléfono emparejado; la "
-            + "llave vive en el Keystore de este teléfono y no sale de ahí. Aun así, enciéndela solo en redes "
-            + "tuyas, no en redes públicas, y apágala cuando no la uses. Si el principal muestra un aviso de "
-            + "depuración o de vinculación que no esperabas, recházalo.\n\n"
-            + "«Preparar el principal por cable» es distinto: deja la depuración abierta por la red, sin cifrar, "
-            + "hasta que lo reinicies o toques «Dejar de escuchar por red». Nadie lo controla sin una llave "
-            + "autorizada, pero alguien en la misma red podría ver la imagen que viaja.\n\n"
-            + "Internet solo se usa una vez, para descargar el servidor de scrcpy, que se verifica con su huella "
-            + "SHA-256. Sin cable, la conexión entre los teléfonos va por la red local.";
+    /** The help on GitHub; sections are the anchors GitHub makes from FAQ.md's headings. */
+    static final String HELP_URL = "https://" + REPOSITORY + "/blob/main/FAQ.md";
+    static final String HELP_WIRELESS = "cómo-conecto-sin-cable";
+    static final String HELP_SECURITY = "seguridad";
 
     private static final int REGULAR = 0;
     private static final int MEDIUM = 1;
@@ -194,10 +128,7 @@ final class HomeScreen {
         rule.setBackgroundColor(p.text);
         page.addView(rule, margins(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)),
                 0, 18, 0, 18));
-        page.addView(paragraph("Usa este teléfono como segunda pantalla o como control de otro Android, por cable USB "
-                + "o por wifi.", p.text));
-
-        page.addView(status(), margins(matchWrap(), 0, 20, 0, 0));
+        page.addView(status(), margins(matchWrap(), 0, 2, 0, 0));
         serverSection = serverSection();
         serverSection.setVisibility(View.GONE);
         page.addView(serverSection, matchWrap());
@@ -209,16 +140,15 @@ final class HomeScreen {
         wirelessSection.setVisibility(wireless ? View.VISIBLE : View.GONE);
         page.addView(wirelessSection, matchWrap());
 
-        page.addView(paragraph("Elige un modo.", p.text), margins(matchWrap(), 0, 28, 0, 4));
-        page.addView(modeRow(Drawings.EMULATOR, "Modo emulador",
-                "La pantalla de abajo de Azahar o melonDS, con controles.", MainActivity.MODE_EMULATOR));
+        page.addView(heading("Modos"));
+        page.addView(modeRow(Drawings.EMULATOR, "Modo emulador", "La pantalla de abajo, con controles.",
+                MainActivity.MODE_EMULATOR));
         page.addView(divider(), margins(lineParams(), 70, 0, 0, 0));
-        page.addView(modeRow(Drawings.CONTROLLER, "Modo mando",
-                "Este teléfono como control del principal, para cualquier emulador o juego.",
+        page.addView(modeRow(Drawings.CONTROLLER, "Modo mando", "Este teléfono como control.",
                 MainActivity.MODE_CONTROLLER));
         page.addView(divider(), margins(lineParams(), 70, 0, 0, 0));
-        page.addView(modeRow(Drawings.EXTENDED, "Pantalla extendida",
-                "Abre aquí apps del teléfono principal.", MainActivity.MODE_EXTENDED));
+        page.addView(modeRow(Drawings.EXTENDED, "Pantalla extendida", "Apps del principal en esta pantalla.",
+                MainActivity.MODE_EXTENDED));
         page.addView(divider(), lineParams());
 
         page.addView(heading("Controles"));
@@ -230,8 +160,8 @@ final class HomeScreen {
         final View layoutRow = layoutRow();
         final View vibrateRow = checkRow("Vibrar al pulsar", null, MainActivity.PREF_VIBRATE, true, null);
         padDependent.add(layoutRow); // vibration also serves the controller mode
-        page.addView(checkRow("Controles en pantalla", "Un mando alrededor de la pantalla de abajo, en el modo "
-                + "emulador.", MainActivity.PREF_PAD, true, new FlatCheckbox.Listener() {
+        page.addView(checkRow("Controles en pantalla", null, MainActivity.PREF_PAD, true,
+                new FlatCheckbox.Listener() {
                     @Override
                     public void onChanged(boolean checked) {
                         updatePadDependent(checked);
@@ -245,38 +175,20 @@ final class HomeScreen {
         updatePadDependent(prefs.getBoolean(MainActivity.PREF_PAD, true));
 
         page.addView(heading("Avanzado"));
-        page.addView(checkRow("Estadísticas", "Cuadros por segundo, tiempo del decodificador, bitrate e ida y "
-                + "vuelta por la red.", MainActivity.PREF_STATS, false, null));
+        page.addView(checkRow("Estadísticas", null, MainActivity.PREF_STATS, false, null));
         page.addView(divider(), lineParams());
 
-        page.addView(heading("Antes de empezar"));
-        page.addView(paragraph(BEFORE, p.text), margins(matchWrap(), 0, 0, 0, 6));
-        page.addView(unfolding("Ver cómo conectar los teléfonos", HELP_CONNECT, p.text, null));
-        page.addView(unfolding("Usar sin cable", HELP_WIRELESS, p.text, null));
-        page.addView(unfolding("Configurar los emuladores", HELP_EMULATORS, p.text, null));
-        TextView developer = secondaryButton("Abrir opciones de desarrollador");
-        developer.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                HomeScreen.this.actions.onOpenDeveloperOptions();
-            }
-        });
-        page.addView(unfolding("¿Este es el teléfono principal?", HELP_MAIN, p.text, developer));
-
-        page.addView(divider(), margins(lineParams(), 0, 28, 0, 16));
-        page.addView(paragraph(SECURITY, p.text2));
-        page.addView(unfolding("Leer sobre seguridad", HELP_SECURITY, p.text2, null));
-
-        TextView code = link("Ver el código en GitHub");
+        page.addView(helpLink("Ayuda", null), margins(wrapWrap(), 0, 24, 0, 0));
+        page.addView(helpLink("Seguridad", HELP_SECURITY), wrapWrap());
+        TextView code = link("Código en GitHub");
         code.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 HomeScreen.this.actions.onOpenRepository();
             }
         });
-        page.addView(code, margins(wrapWrap(), 0, 12, 0, 0));
-        TextView colophon = text("Pantalla Dual, versión " + version + ". Licencia Apache 2.0.", 15, p.text2,
-                REGULAR);
+        page.addView(code, wrapWrap());
+        TextView colophon = text("Pantalla Dual " + version + ". Licencia Apache 2.0.", 15, p.text2, REGULAR);
         page.addView(colophon, margins(matchWrap(), 0, 8, 0, 0));
     }
 
@@ -420,8 +332,6 @@ final class HomeScreen {
         LinearLayout section = new LinearLayout(activity);
         section.setOrientation(LinearLayout.VERTICAL);
         section.addView(heading("Falta el servidor de scrcpy"));
-        section.addView(paragraph("Se descarga una sola vez desde GitHub y se verifica con su huella SHA-256 antes "
-                + "de usarlo.", p.text2));
         downloadButton = primaryButton("Descargar el servidor");
         downloadButton.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -576,12 +486,9 @@ final class HomeScreen {
     private View wirelessSection() {
         LinearLayout section = new LinearLayout(activity);
         section.setOrientation(LinearLayout.VERTICAL);
-        section.addView(paragraph("Con la depuración inalámbrica del principal (Android 11 o superior): se empareja "
-                + "una vez con un código y después se conecta solo, cifrado. Los dos deben estar en el mismo wifi; "
-                + "fuera de casa, el punto de acceso lo pone este teléfono.", p.text2), margins(matchWrap(), 0, 12, 0, 0));
         pairedInfo = text("", 16, p.text, REGULAR);
         pairedInfo.setLineSpacing(0f, 1.22f);
-        section.addView(pairedInfo, margins(matchWrap(), 0, 10, 0, 0));
+        section.addView(pairedInfo, margins(matchWrap(), 0, 12, 0, 0));
         TextView pair = link("Emparejar con código");
         pair.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -622,10 +529,8 @@ final class HomeScreen {
         });
         legacy.addView(stopWirelessLink, wrapWrap());
         setWirelessInfo(null);
-        section.addView(unfolding("Sin depuración inalámbrica", "Si el principal comparte su punto de acceso, no puede "
-                + "encender la depuración inalámbrica. Entonces prepáralo por cable: queda escuchando por red, sin "
-                + "cifrar, hasta que lo reinicies. Úsalo solo en su punto de acceso, con contraseña.", p.text2, legacy),
-                margins(matchWrap(), 0, 4, 0, 0));
+        section.addView(unfolding("Sin depuración inalámbrica", legacy), margins(matchWrap(), 0, 4, 0, 0));
+        section.addView(helpLink("Cómo conectar sin cable", HELP_WIRELESS), wrapWrap());
         return section;
     }
 
@@ -637,10 +542,6 @@ final class HomeScreen {
         row.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         gamepadName = text("", 17, p.text, REGULAR);
         row.addView(gamepadName);
-        TextView d = text("En el modo emulador se usa en lugar de los controles en pantalla; en el modo mando, "
-                + "junto con ellos.", 15, p.text2, REGULAR);
-        d.setPadding(0, dp(2), 0, 0);
-        row.addView(d);
         return row;
     }
 
@@ -696,20 +597,13 @@ final class HomeScreen {
     }
 
     /** A link that opens the text under it, marked with + and − like the rest of the help. */
-    private View unfolding(final String label, String body, int bodyColor, View extra) {
+    /** A link that shows or hides {@code content} under it. */
+    private View unfolding(final String label, View content) {
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.VERTICAL);
         final TextView head = link(label + " +");
         box.addView(head, wrapWrap());
-
-        final LinearLayout content = new LinearLayout(activity);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(0, dp(2), 0, dp(12));
-        TextView text = paragraph(body, bodyColor);
-        content.addView(text);
-        if (extra != null) {
-            content.addView(extra, margins(wrapWrap(), 0, 14, 0, 0));
-        }
+        content.setPadding(0, dp(2), 0, dp(8));
         content.setVisibility(View.GONE);
         box.addView(content);
         head.setContentDescription(label + ", contraído");
@@ -744,9 +638,15 @@ final class HomeScreen {
         return t;
     }
 
-    private TextView paragraph(String value, int color) {
-        TextView t = text(value, 17, color, REGULAR);
-        t.setLineSpacing(0f, 1.22f);
+    /** A link to the help on GitHub, at {@code section} or at its top. */
+    private TextView helpLink(String label, final String section) {
+        TextView t = link(label);
+        t.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                actions.onOpenHelp(section);
+            }
+        });
         return t;
     }
 
@@ -764,22 +664,6 @@ final class HomeScreen {
         b.setPadding(dp(20), 0, dp(20), 0);
         GradientDrawable shape = new GradientDrawable();
         shape.setColor(p.accent);
-        shape.setCornerRadius(dp(14));
-        GradientDrawable mask = new GradientDrawable();
-        mask.setColor(Color.WHITE);
-        mask.setCornerRadius(dp(14));
-        b.setBackground(new RippleDrawable(ColorStateList.valueOf(p.ripple), shape, mask));
-        return b;
-    }
-
-    private TextView secondaryButton(String label) {
-        TextView b = text(label, 16, p.accent, MEDIUM);
-        b.setGravity(Gravity.CENTER);
-        b.setMinHeight(dp(48));
-        b.setPadding(dp(20), 0, dp(20), 0);
-        GradientDrawable shape = new GradientDrawable();
-        shape.setColor(Color.TRANSPARENT);
-        shape.setStroke(Math.round(1.5f * density), p.accent);
         shape.setCornerRadius(dp(14));
         GradientDrawable mask = new GradientDrawable();
         mask.setColor(Color.WHITE);

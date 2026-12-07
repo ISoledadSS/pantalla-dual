@@ -1,0 +1,130 @@
+# Preguntas frecuentes
+
+La ayuda de Pantalla Dual vive aquí, no dentro de la app. El principal es el teléfono donde corren las apps y los emuladores; el secundario es el que tiene Pantalla Dual.
+
+- [Qué necesito](#qué-necesito)
+- [Cómo activo la depuración en el principal](#cómo-activo-la-depuración-en-el-principal)
+- [Cómo conecto por cable](#cómo-conecto-por-cable)
+- [Cómo conecto sin cable](#cómo-conecto-sin-cable)
+- [Qué hace cada modo](#qué-hace-cada-modo)
+- [Cómo configuro Azahar y melonDS](#cómo-configuro-azahar-y-melonds)
+- [Cómo uso el modo mando](#cómo-uso-el-modo-mando)
+- [Puedo usar un mando físico](#puedo-usar-un-mando-físico)
+- [Cómo salgo](#cómo-salgo)
+- [Cuánto retraso tiene](#cuánto-retraso-tiene)
+- [Qué significa cada mensaje](#qué-significa-cada-mensaje)
+- [Qué no funciona](#qué-no-funciona)
+- [Seguridad](#seguridad)
+
+## Qué necesito
+
+- Principal: Android 10 o superior, con la depuración USB activada. No necesita la app.
+- Secundario: Android 7 o superior, con Pantalla Dual.
+- Por cable: entre teléfonos recientes basta un cable USB-C a USB-C. Si alguno es más viejo, pon un adaptador OTG en el secundario y usa un cable que transmita datos.
+- Sin cable: el principal necesita Android 11 o superior (depuración inalámbrica) y los dos deben estar en el mismo wifi.
+
+## Cómo activo la depuración en el principal
+
+1. Abre Ajustes, Acerca del teléfono (en Samsung, Información de software) y toca siete veces «Número de compilación». Así aparecen las Opciones de desarrollador.
+2. En Opciones de desarrollador, activa «Depuración USB».
+3. En Samsung, apaga también el Bloqueador automático (Ajustes, Seguridad y privacidad): bloquea los comandos por cable.
+
+## Cómo conecto por cable
+
+1. Conecta los teléfonos. Con un cable USB-C a USB-C, en el secundario abre Ajustes, Dispositivos conectados, USB, y en «USB controlado por» elige «Este dispositivo». Si esa opción no aparece, usa el adaptador OTG en el secundario.
+2. En Pantalla Dual deja «Conexión» en «Cable» y elige un modo.
+3. La primera vez, acepta el permiso USB en el secundario y, en el principal, marca «Permitir siempre» y toca «Permitir».
+
+## Cómo conecto sin cable
+
+Sirve cuando el cable no puede ir en el secundario; por ejemplo, con el Moto Gamepad puesto, que tapa el puerto USB del Moto Z. Usa la depuración inalámbrica del principal, cifrada.
+
+1. Pon los dos teléfonos en el mismo wifi. Fuera de casa, enciende el punto de acceso del secundario y conecta el principal a él.
+2. En el principal, en Opciones de desarrollador, enciende «Depuración inalámbrica» y marca «Permitir siempre en esta red».
+3. En Pantalla Dual elige «Inalámbrica» y toca «Emparejar con código». En el principal, dentro de Depuración inalámbrica, toca la opción de vincular el dispositivo con un código y escribe en el secundario los 6 dígitos. Esto se hace una sola vez.
+4. Elige un modo: la app encuentra sola al principal.
+
+El punto de acceso del principal no sirve: Android no enciende la depuración inalámbrica mientras el teléfono comparte su conexión.
+
+Con Android 17, la depuración inalámbrica vuelve a encenderse sola en las redes que permitiste. En versiones anteriores se apaga al reiniciar o al cambiar de red; se enciende otra vez con su mosaico de ajustes rápidos (Opciones de desarrollador, mosaicos para desarrolladores). Si pasa una semana sin usarse, el principal olvida al secundario y hay que emparejar otra vez.
+
+### Y si no hay depuración inalámbrica
+
+Con Android 10 en el principal, o si el principal tiene que compartir su punto de acceso, queda «Sin depuración inalámbrica», abajo de «Emparejar con código»:
+
+1. Con el cable conectado, toca «Preparar el principal por cable». El principal queda escuchando por la red hasta que lo reinicies.
+2. Quita el cable y pon los dos en la misma red (por ejemplo, el secundario en el punto de acceso del principal).
+3. Elige un modo.
+
+Esa conexión no va cifrada: úsala solo en redes tuyas, con contraseña. «Dejar de escuchar por red» la cierra.
+
+## Qué hace cada modo
+
+- Modo emulador: el secundario se pone horizontal y hace de pantalla de abajo de un emulador de doble pantalla, con controles alrededor (o con el mando conectado al secundario).
+- Modo mando: todo el secundario es un mando del principal, sin video, para cualquier emulador o juego que acepte mandos.
+- Pantalla extendida: el secundario muestra una pantalla virtual del principal, en vertical, para abrir ahí cualquier app. Con ··· y luego Apps eliges qué abrir.
+
+## Cómo configuro Azahar y melonDS
+
+Azahar (3DS):
+
+1. En Ajustes, Diseño, elige «Single Screen» como diseño horizontal y «Bottom Screen» para la pantalla secundaria.
+2. En Ajustes, Controles, usa «Mapeo de Mando Automático» y toca A en el secundario cuando lo pida. Si tu versión no lo tiene, asigna cada botón tocándolo en el secundario.
+3. En el menú del juego, apaga «Mostrar superposición de controles».
+
+melonDS con doble pantalla (DS): elige «Internal: Top, External: Bottom», usa el diseño DS de los controles y asigna cada botón en su configuración de entrada.
+
+En Pantalla Dual, «Diseño» cambia los controles en pantalla: 3DS (con Circle Pad y C-Stick) o DS (cruceta y botones más grandes).
+
+## Cómo uso el modo mando
+
+El principal ve un control llamado «Pantalla Dual control virtual», con dos sticks, cruceta, A, B, X, Y, L, R, ZL, ZR, L3, R3, SELECT, START y HOME. En cada emulador abre su configuración de controles, elige ese control si pregunta cuál y asigna cada botón tocándolo en el secundario. El nombre no cambia, así que la asignación queda guardada para la próxima vez.
+
+Las letras siguen la distribución de Nintendo: A a la derecha, B abajo, X arriba, Y a la izquierda.
+
+Por wifi, el secundario manda señales cortas cada 40 ms para que el wifi del principal no se duerma entre botón y botón. Gasta un poco más de batería.
+
+## Puedo usar un mando físico
+
+Sí. Con un mando conectado al secundario (el Moto Gamepad, uno Bluetooth o uno USB):
+
+- En el modo emulador, el mando reemplaza a los controles en pantalla y la pantalla de abajo usa toda la altura.
+- En el modo mando, sus botones también llegan al principal y se iluminan en la pantalla. Su botón Home funciona como HOME.
+
+## Cómo salgo
+
+Con el botón Atrás del secundario o con ···, y luego «Salir». En la pantalla extendida, Atrás es el Atrás del principal; ahí sales con ···.
+
+## Cuánto retraso tiene
+
+Los botones llegan al principal en pocos milisegundos. La imagen tarda más, porque se captura y codifica en el principal, viaja y se decodifica en el secundario.
+
+Por cable hay menos retraso que por wifi. Sin cable ayuda:
+
+- Usar el punto de acceso del secundario en lugar de un módem: cada paquete cruza el aire una vez y no dos.
+- Usar 5 GHz en lugar de 2.4 GHz, que está más saturada y la comparte el Bluetooth.
+
+«Estadísticas», en la app, muestra cuadros por segundo, cuánto tarda cada cuadro dentro del decodificador del secundario, el bitrate, los cuadros saltados y la ida y vuelta por la red de los mensajes de control, con el máximo del último segundo. El tiempo del decodificador no es el retraso total, solo un tramo. Un máximo alto en la ida y vuelta delata las pausas del wifi.
+
+## Qué significa cada mensaje
+
+- «Conectado, pero sin depuración USB»: el cable está bien, pero el principal no tiene la depuración activada o la bloquea el Bloqueador automático de Samsung.
+- «No encuentro el teléfono principal»: revisa que el cable transmita datos y, con USB-C a USB-C, elige «USB controlado por: Este dispositivo» en el secundario.
+- «No veo al principal en la red»: enciende su depuración inalámbrica y revisa que los dos estén en el mismo wifi.
+- «El teléfono principal no reconoce a este»: el principal olvidó el emparejamiento; toca otra vez «Emparejar con código».
+- «Se perdió la conexión»: se cortó el cable o el wifi.
+
+## Qué no funciona
+
+- Apps con protección de captura (bancos, Netflix) se ven en negro en el secundario.
+- No hay audio en el secundario: el sonido sale del principal.
+- Nada va por Bluetooth: el video no cabe en su ancho de banda.
+
+## Seguridad
+
+- Mientras está conectado, el secundario tiene permisos de depuración sobre el principal: puede controlarlo, instalar apps y leer archivos accesibles a la depuración. El mando virtual actúa sobre la app que tenga el foco, no solo sobre el emulador.
+- «Permitir siempre» deja autorizada la llave del secundario: quien lo tenga y un cable controla el principal mientras la depuración USB esté activa. Al terminar, apaga la depuración; en Samsung, vuelve a encender el Bloqueador automático. En Opciones de desarrollador, «Revocar autorizaciones de depuración USB» borra la llave.
+- Con la depuración inalámbrica todo va cifrado y solo entra el teléfono emparejado; la llave vive en el Keystore del secundario y no sale de ahí. Aun así, enciéndela solo en redes tuyas y apágala cuando no la uses. Si el principal muestra un aviso de depuración o de vinculación que no esperabas, recházalo.
+- «Preparar el principal por cable» deja la depuración abierta por la red, sin cifrar, hasta reiniciar el principal o tocar «Dejar de escuchar por red». Nadie lo controla sin una llave autorizada, pero alguien en la misma red podría ver la imagen.
+- Internet solo se usa para descargar una vez el servidor de scrcpy, que se verifica con su huella SHA-256. Entre los teléfonos, todo va por el cable o por la red local.
+- Lo ideal es que el secundario sea un teléfono dedicado: si ya no recibe parches de seguridad, mejor que no sea tu teléfono de todos los días.
