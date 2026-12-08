@@ -21,6 +21,62 @@ public final class VideoChecks {
         escaping(c);
         annexB(c);
         stats(c);
+        blackBorders(c);
+    }
+
+    /** A frame w x h of video black with a little noise, and {@code box} = {x0, y0, x1, y1} painted. */
+    private static int[] frame(int w, int h, int[] box, int boxColor) {
+        int[] px = new int[w * h];
+        java.util.Random random = new java.util.Random(7);
+        for (int i = 0; i < px.length; i++) {
+            int n = random.nextInt(14); // compression noise around black
+            px[i] = 0xff000000 | (n << 16) | (n << 8) | random.nextInt(18);
+        }
+        if (box != null) {
+            for (int y = box[1]; y < box[3]; y++) {
+                for (int x = box[0]; x < box[2]; x++) {
+                    px[y * w + x] = boxColor;
+                }
+            }
+        }
+        return px;
+    }
+
+    private static boolean near(float[] got, float l, float t, float r, float b, float slack) {
+        return got != null && Math.abs(got[0] - l) <= slack && Math.abs(got[1] - t) <= slack
+                && Math.abs(got[2] - r) <= slack && Math.abs(got[3] - b) <= slack;
+    }
+
+    private static void blackBorders(Check c) {
+        int w = 200;
+        int h = 113;
+        float slack = 1.5f / h;
+        // The launcher on the POCO: a box at the top right, 57 % by 39 %, black elsewhere.
+        float[] p = BlackBorders.find(frame(w, h, new int[]{86, 0, 200, 44}, 0xffb0a0c0), w, h);
+        c.check(near(p, 0.43f, 0f, 1f, 44f / h, slack), "recorte: recuadro arriba a la derecha");
+        // The first video: a box at the bottom left, black above and to the right.
+        p = BlackBorders.find(frame(w, h, new int[]{0, 17, 140, 113}, 0xff6050a0), w, h);
+        c.check(near(p, 0f, 17f / h, 0.7f, 1f, slack), "recorte: recuadro abajo a la izquierda");
+        // Dark but not black (a night sky in the art) is still picture.
+        p = BlackBorders.find(frame(w, h, new int[]{40, 20, 160, 100}, 0xff141030), w, h);
+        c.check(near(p, 0.2f, 20f / h, 0.8f, 100f / h, slack), "recorte: lo oscuro con color cuenta como imagen");
+        // A whole picture, or black thinner than 2 % on every side: nothing to cut.
+        p = BlackBorders.find(frame(w, h, new int[]{0, 0, 200, 113}, 0xff808080), w, h);
+        c.check(p != null && BlackBorders.isWhole(p), "recorte: sin bordes no hay nada que cortar");
+        p = BlackBorders.find(frame(w, h, new int[]{2, 1, 198, 112}, 0xff808080), w, h);
+        c.check(p != null && BlackBorders.isWhole(p), "recorte: un borde de 1 % no se corta");
+        // All black, or a spot too small to be a box: no telling, the frame stays whole.
+        c.check(BlackBorders.find(frame(w, h, null, 0), w, h) == null, "recorte: negro con ruido no se recorta");
+        p = BlackBorders.find(frame(w, h, new int[]{90, 50, 110, 62}, 0xffffffff), w, h);
+        c.check(p == null, "recorte: una mancha chica no es un recuadro");
+        // Stray bright pixels in the black do not widen the box.
+        int[] px = frame(w, h, new int[]{86, 0, 200, 44}, 0xffb0a0c0);
+        px[100 * w + 5] = 0xffffffff;
+        px[80 * w + 30] = 0xffffffff;
+        p = BlackBorders.find(px, w, h);
+        c.check(near(p, 0.43f, 0f, 1f, 44f / h, slack), "recorte: píxeles sueltos no agrandan el recuadro");
+        c.check(BlackBorders.find(new int[10], 0, 0) == null && BlackBorders.find(new int[3], 2, 2) == null,
+                "recorte: un cuadro vacío o incompleto no se mide");
     }
 
     private static void expGolomb(Check c) {

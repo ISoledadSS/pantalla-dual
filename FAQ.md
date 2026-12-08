@@ -137,7 +137,7 @@ Sin controles en pantalla (porque hay un mando conectado al secundario o porque 
 - 16:9 estirada: lo mismo, estirado hasta llenar la pantalla.
 - Completa: toma la forma de este teléfono, para apps que dibujan en cualquier forma.
 
-Si queda una franja negra en uno o dos bordes, no es Pantalla Dual: siempre centra la imagen. Es la app del principal, que dibuja en un recuadro fijo aunque la pantalla sea más grande; muchos lanzadores usan 1920x1080. Elige 16:9, que mide justo eso, o 16:9 estirada para llenar la pantalla.
+Si la imagen queda en un recuadro con negro alrededor, no es Pantalla Dual: siempre centra la imagen. Es la app del principal, que dibuja en un recuadro propio aunque la pantalla sea más grande. Toca ··· y luego «Recortar»: Pantalla Dual busca dónde termina el negro y agranda el recuadro hasta llenar la pantalla (estirado si elegiste una forma «estirada»). «Sin recorte» lo regresa. Si la app cambia su recuadro, por ejemplo al abrir un juego, vuelve a tocarlo.
 
 Si la primera página dice «Mando conectado» y no tienes ninguno, Android reportó algo de este teléfono como mando; por eso la automática eligió 4:3.
 

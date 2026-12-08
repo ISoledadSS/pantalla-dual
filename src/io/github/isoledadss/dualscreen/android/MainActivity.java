@@ -20,6 +20,7 @@ import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
@@ -49,6 +50,7 @@ import android.view.Gravity;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.PixelCopy;
 import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
@@ -90,6 +92,7 @@ import io.github.isoledadss.dualscreen.scrcpy.ScrcpySession;
 import io.github.isoledadss.dualscreen.scrcpy.VideoPacketReader;
 import io.github.isoledadss.dualscreen.scrcpy.Wireless;
 import io.github.isoledadss.dualscreen.update.UpdateInfo;
+import io.github.isoledadss.dualscreen.video.BlackBorders;
 
 /**
  * Single screen app: a setup page, then a full-screen view of the main phone's virtual display, or,
@@ -159,8 +162,8 @@ public final class MainActivity extends Activity {
     /** The virtual screen takes this screen's own shape (16:9, 20:9...). */
     static final int SHAPE_FULL = 3;
     /**
-     * 16:9, always 1920x1080 like a Full HD screen, whatever this screen: some launchers draw their
-     * second screen in a fixed 1920x1080 box, and on a larger virtual screen the rest stays black.
+     * 16:9, always 1920x1080 like a Full HD monitor, whatever this screen: the size that apps made
+     * for a TV or a monitor as their second screen expect.
      */
     static final int SHAPE_16_9 = 4;
     static final int WIDE_WIDTH = 1920;
@@ -215,6 +218,13 @@ public final class MainActivity extends Activity {
     private ProgressBar overlaySpinner;
     private TextView statsText;
     private LinearLayout toolbar;
+    /** «Recortar» in the menu, or null where there is nothing to cut (controls around the video). */
+    private TextView cropButton;
+    /**
+     * The picture inside the black the main phone's app left around it, as {left, top, right,
+     * bottom} shares of the frame; it fills the screen. Null shows the whole frame.
+     */
+    private float[] crop;
     private Surface currentSurface;
     private GamepadView padView;
     /** Moving the controls, over a running session. */
@@ -2002,6 +2012,11 @@ public final class MainActivity extends Activity {
     }
 
     private void onVideoSizeChanged(int width, int height) {
+        if (crop != null && (width != videoWidth || height != videoHeight)) {
+            // Another frame shape (the screen turned, say): the box measured before no longer holds.
+            crop = null;
+            updateCropButton();
+        }
         videoWidth = width;
         videoHeight = height;
         if (padView != null) {
@@ -2328,6 +2343,7 @@ public final class MainActivity extends Activity {
         firstFrameShown = false;
         videoWidth = 0;
         videoHeight = 0;
+        crop = null;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().setStatusBarColor(Color.BLACK);
         getWindow().setNavigationBarColor(Color.BLACK);
@@ -2475,6 +2491,17 @@ public final class MainActivity extends Activity {
                     showAppPicker();
                 }
             }));
+        }
+        cropButton = null;
+        if (surfaceView != null && padView == null) {
+            cropButton = toolbarButton("Recortar", new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    toggleCrop();
+                }
+            });
+            toolbar.addView(cropButton);
+            updateCropButton();
         }
         toolbar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
         toolbar.addView(toolbarButton("Salir", new View.OnClickListener() {
@@ -2838,18 +2865,115 @@ public final class MainActivity extends Activity {
         }
         int w = cw;
         int h = ch;
-        // Stretched: the whole screen. Touches still land right: they are scaled by the view's size.
-        if (!stretchVideo && videoWidth > 0 && videoHeight > 0) {
+        int left = 0;
+        int top = 0;
+        int gravity = Gravity.CENTER;
+        if (crop != null && videoWidth > 0 && videoHeight > 0) {
+            // The picture inside the black fills the screen, stretched or keeping its shape as the
+            // whole frame would, and the black hangs off the edges. Touches still land right: they
+            // are scaled by the view's size, which still spans the whole frame.
+            float cutW = crop[2] - crop[0];
+            float cutH = crop[3] - crop[1];
+            float targetW = cw;
+            float targetH = ch;
+            if (!stretchVideo) {
+                float pictureW = cutW * videoWidth;
+                float pictureH = cutH * videoHeight;
+                float scale = Math.min(cw / pictureW, ch / pictureH);
+                targetW = pictureW * scale;
+                targetH = pictureH * scale;
+            }
+            float viewW = targetW / cutW;
+            float viewH = targetH / cutH;
+            w = Math.round(viewW);
+            h = Math.round(viewH);
+            left = Math.round((cw - targetW) / 2f - crop[0] * viewW);
+            top = Math.round((ch - targetH) / 2f - crop[1] * viewH);
+            gravity = Gravity.TOP | Gravity.LEFT;
+        } else if (!stretchVideo && videoWidth > 0 && videoHeight > 0) {
+            // Stretched: the whole screen. Touches still land right: they are scaled by the view's size.
             float scale = Math.min(cw / (float) videoWidth, ch / (float) videoHeight);
             w = Math.round(videoWidth * scale);
             h = Math.round(videoHeight * scale);
         }
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) surfaceView.getLayoutParams();
-        if (lp.width != w || lp.height != h) {
+        if (lp.width != w || lp.height != h || lp.leftMargin != left || lp.topMargin != top
+                || lp.gravity != gravity) {
             lp.width = w;
             lp.height = h;
-            lp.gravity = Gravity.CENTER;
+            lp.leftMargin = left;
+            lp.topMargin = top;
+            lp.gravity = gravity;
             surfaceView.setLayoutParams(lp);
+        }
+    }
+
+    /**
+     * «Recortar»: measures the black around the picture on the frame on screen now and lets the
+     * picture fill the screen. Again: the whole frame back.
+     */
+    private void toggleCrop() {
+        scheduleToolbarHide();
+        if (crop != null) {
+            crop = null;
+            updateCropButton();
+            layoutSurface();
+            return;
+        }
+        SurfaceView view = surfaceView;
+        if (view == null || !firstFrameShown || videoWidth <= 0 || videoHeight <= 0) {
+            Toast.makeText(this, "Todavía no hay imagen que recortar.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        // A small copy is enough to find the edges: a column is half a percent of the width.
+        int w = 200;
+        int h = Math.max(24, Math.round(w * videoHeight / (float) videoWidth));
+        final Bitmap frame = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        final int generation = sessionGeneration;
+        try {
+            PixelCopy.request(view, frame, new PixelCopy.OnPixelCopyFinishedListener() {
+                @Override
+                public void onPixelCopyFinished(int result) {
+                    onFrameCopied(frame, result, generation);
+                }
+            }, ui);
+        } catch (IllegalArgumentException e) {
+            frame.recycle(); // the surface is gone: the session is ending
+        }
+    }
+
+    private void onFrameCopied(Bitmap frame, int result, int generation) {
+        if (generation != sessionGeneration || surfaceView == null || result != PixelCopy.SUCCESS) {
+            if (generation == sessionGeneration && surfaceView != null) {
+                Toast.makeText(this, "No pude leer la imagen para recortarla.", Toast.LENGTH_LONG).show();
+            }
+            frame.recycle();
+            return;
+        }
+        int w = frame.getWidth();
+        int h = frame.getHeight();
+        int[] pixels = new int[w * h];
+        frame.getPixels(pixels, 0, w, 0, 0, w, h);
+        frame.recycle();
+        float[] picture = BlackBorders.find(pixels, w, h);
+        if (picture == null) {
+            Toast.makeText(this, "La imagen está casi toda negra: prueba cuando se vea algo en ella.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (BlackBorders.isWhole(picture)) {
+            Toast.makeText(this, "No hay bordes negros que recortar.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        crop = picture;
+        updateCropButton();
+        layoutSurface();
+    }
+
+    private void updateCropButton() {
+        if (cropButton != null) {
+            cropButton.setText(crop != null ? "Sin recorte" : "Recortar");
+            cropButton.setContentDescription(crop != null ? "Quitar el recorte" : "Recortar los bordes negros");
         }
     }
 
