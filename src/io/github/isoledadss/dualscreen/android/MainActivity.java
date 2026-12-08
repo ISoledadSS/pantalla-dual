@@ -155,16 +155,30 @@ public final class MainActivity extends Activity {
     /** 4:3 like the 3DS/DS bottom screen, as tall as this screen, with bars at the sides. */
     static final int SHAPE_4_3 = 1;
     /** The same 4:3 screen, stretched over this whole screen. */
-    static final int SHAPE_STRETCHED = 2;
+    static final int SHAPE_4_3_STRETCHED = 2;
     /** The virtual screen takes this screen's own shape (16:9, 20:9...). */
     static final int SHAPE_FULL = 3;
-    static final int[] SHAPES = {SHAPE_AUTO, SHAPE_4_3, SHAPE_STRETCHED, SHAPE_FULL};
-    static final String[] SHAPE_NAMES = {"Automática", "4:3", "4:3 estirada", "Completa"};
+    /**
+     * 16:9, for apps that draw a 16:9 picture whatever the screen (some launchers): on a longer
+     * screen, the whole shape leaves them a black strip on one side.
+     */
+    static final int SHAPE_16_9 = 4;
+    /** The same 16:9 screen, stretched over this whole screen. */
+    static final int SHAPE_16_9_STRETCHED = 5;
+    static final int[] SHAPES = {SHAPE_AUTO, SHAPE_4_3, SHAPE_4_3_STRETCHED, SHAPE_16_9, SHAPE_16_9_STRETCHED,
+            SHAPE_FULL};
+    static final String[] SHAPE_NAMES = {"Automática", "4:3", "4:3 estirada", "16:9", "16:9 estirada", "Completa"};
     static final String[] SHAPE_CHOICES = {
             "Automática: 4:3 con un mando físico, completa sin él",
             "4:3, como la de abajo de 3DS y DS",
             "4:3 estirada a toda la pantalla",
+            "16:9, como la de muchos lanzadores",
+            "16:9 estirada a toda la pantalla",
             "Completa, con la forma de esta pantalla"};
+    /** Orientation of the extended screen: portrait, as it always was, or landscape. */
+    static final String PREF_EXTENDED_ORIENTATION = "orientacion_extendida";
+    static final int EXTENDED_PORTRAIT = 0;
+    static final int EXTENDED_LANDSCAPE = 1;
     /** Layout of the controller mode: Switch, PSP, N64 or PS1/PS2. */
     static final String PREF_CONTROLLER_STYLE = "diseno_mando";
     static final String PREF_STATS = "estadisticas";
@@ -1484,22 +1498,24 @@ public final class MainActivity extends Activity {
                     config.width = longSide;
                     config.height = shortSide;
                 } else {
-                    // 4:3 like the bottom screen, as tall as this screen; multiples of 32 suit the encoder.
-                    int w = Math.min(longSide, shortSide * 4 / 3) / 32 * 32;
-                    config.width = w;
-                    config.height = w * 3 / 4;
+                    boolean wide = shape == SHAPE_16_9 || shape == SHAPE_16_9_STRETCHED;
+                    int[] size = PadLayout.shapeSize(longSide, shortSide, wide ? 16 : 4, wide ? 9 : 3);
+                    config.width = size[0];
+                    config.height = size[1];
                 }
-                stretchVideo = shape == SHAPE_STRETCHED;
+                stretchVideo = shape == SHAPE_4_3_STRETCHED || shape == SHAPE_16_9_STRETCHED;
             }
             config.systemDecorations = false;
             config.imeLocal = false;
             setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         } else {
-            config.width = shortSide;
-            config.height = longSide;
+            boolean landscape = prefs.getInt(PREF_EXTENDED_ORIENTATION, EXTENDED_PORTRAIT) == EXTENDED_LANDSCAPE;
+            config.width = landscape ? longSide : shortSide;
+            config.height = landscape ? shortSide : longSide;
             config.systemDecorations = true;
             config.imeLocal = true;
-            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+            setRequestedOrientation(landscape ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         }
 
         showDisplay();
@@ -1516,7 +1532,8 @@ public final class MainActivity extends Activity {
     /** The shape to use without on-screen controls, with "automatic" resolved. */
     static int screenShape(SharedPreferences prefs, boolean physicalPad) {
         int shape = prefs.getInt(PREF_SCREEN_SHAPE, SHAPE_AUTO);
-        if (shape != SHAPE_4_3 && shape != SHAPE_STRETCHED && shape != SHAPE_FULL) {
+        if (shape != SHAPE_4_3 && shape != SHAPE_4_3_STRETCHED && shape != SHAPE_16_9
+                && shape != SHAPE_16_9_STRETCHED && shape != SHAPE_FULL) {
             shape = physicalPad ? SHAPE_4_3 : SHAPE_FULL;
         }
         return shape;

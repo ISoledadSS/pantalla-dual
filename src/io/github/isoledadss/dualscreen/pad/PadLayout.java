@@ -246,6 +246,32 @@ public final class PadLayout {
         return new int[]{vw, vw * 3 / 4};
     }
 
+    /**
+     * The virtual screen without on-screen controls: the largest {@code ratioW:ratioH} rectangle
+     * that fits in this screen, landscape, with both sides multiples of 8 and the ratio exact
+     * (4:3 steps by 32 in width, 16:9 by 128).
+     */
+    public static int[] shapeSize(int screenWidth, int screenHeight, int ratioW, int ratioH) {
+        int longSide = Math.max(screenWidth, screenHeight);
+        int shortSide = Math.min(screenWidth, screenHeight);
+        // w = ratioW * m: the height ratioH * m is a multiple of 8 when m is of a, the width when m is of b.
+        int a = 8 / gcd(ratioH, 8);
+        int b = 8 / gcd(ratioW, 8);
+        int step = ratioW * (a / gcd(a, b) * b);
+        int w = Math.min(longSide, shortSide * ratioW / ratioH) / step * step;
+        w = Math.max(step, w);
+        return new int[]{w, w / ratioW * ratioH};
+    }
+
+    private static int gcd(int a, int b) {
+        while (b != 0) {
+            int t = a % b;
+            a = b;
+            b = t;
+        }
+        return a;
+    }
+
     /** Default places, before the user's changes. */
     private static final class Draft {
         boolean stick;

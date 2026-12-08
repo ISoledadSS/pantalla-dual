@@ -68,7 +68,7 @@ Esa conexión no va cifrada: úsala solo en redes tuyas, con contraseña. «Deja
 - Modo emulador: el secundario se pone horizontal y hace de pantalla de abajo de un emulador de doble pantalla, con controles alrededor (o con el mando conectado al secundario).
 - Modo mando: todo el secundario es un mando del principal, sin video, para cualquier emulador o juego que acepte mandos.
 - Mando Bluetooth: lo mismo, pero el teléfono se conecta como un mando Bluetooth, sin depuración. Sirve para jugar entre varios: cada teléfono es un jugador.
-- Pantalla extendida: el secundario muestra una pantalla virtual del principal, en vertical, para abrir ahí cualquier app. Con ··· y luego Apps eliges qué abrir.
+- Pantalla extendida: el secundario muestra una pantalla virtual del principal para abrir ahí cualquier app. Va en vertical u horizontal según «Orientación», en la primera página. Con ··· y luego Apps eliges qué abrir.
 
 ## Cómo configuro Azahar y melonDS
 
@@ -124,6 +124,7 @@ Durante una sesión, toca ··· y luego «Mover controles»: el mismo editor, p
 Sí. Con un mando conectado al secundario (el Moto Gamepad, uno Bluetooth o uno USB):
 
 - En el modo emulador, el mando reemplaza a los controles en pantalla y la pantalla de abajo usa toda la altura.
+- En el modo mando, sus botones también llegan al principal y se iluminan en la pantalla. Su botón Home funciona como HOME.
 
 ## La segunda pantalla sale chica o con barras
 
@@ -132,10 +133,15 @@ Sin controles en pantalla (porque hay un mando conectado al secundario o porque 
 - Automática: 4:3 si hay un mando conectado, completa si no.
 - 4:3: como la pantalla de abajo de 3DS y DS, con barras a los lados.
 - 4:3 estirada: lo mismo, pero estirado hasta llenar la pantalla. Se ve más ancho, sin barras.
-- Completa: toma la forma de este teléfono. Es la mejor si lo que se ve en la segunda pantalla no es la de abajo de un 3DS o DS, por ejemplo las portadas y videos de un lanzador.
+- 16:9: la forma de muchos lanzadores, con barras a los lados si este teléfono es más alargado.
+- 16:9 estirada: lo mismo, estirado hasta llenar la pantalla.
+- Completa: toma la forma de este teléfono, para apps que dibujan en cualquier forma.
+
+Si queda una franja negra de un solo lado, no es Pantalla Dual: siempre centra la imagen. Es la app del principal, que dibuja en una forma fija aunque la pantalla sea más ancha (muchos lanzadores, en 16:9). Elige esa forma: 16:9, o 16:9 estirada para llenar la pantalla.
 
 Si la primera página dice «Mando conectado» y no tienes ninguno, Android reportó algo de este teléfono como mando; por eso la automática eligió 4:3.
-- En el modo mando, sus botones también llegan al principal y se iluminan en la pantalla. Su botón Home funciona como HOME.
+
+La pantalla extendida no usa esta opción: toma la forma de este teléfono, en vertical u horizontal según «Orientación».
 
 ## Cómo salgo
 

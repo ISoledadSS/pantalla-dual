@@ -243,10 +243,40 @@ public final class SelfTest {
                 || bottom <= l.videoTop || top >= l.videoTop + l.videoHeight;
     }
 
+    /** The virtual screen without controls: 4:3 or 16:9, exact, in multiples of 8, inside the screen. */
+    private static void testShapeSize() {
+        int[] s = PadLayout.shapeSize(1920, 1080, 4, 3);
+        check(s[0] == 1440 && s[1] == 1080, "4:3 sin controles: 1440x1080 en 1920x1080, como antes");
+        s = PadLayout.shapeSize(2400, 1080, 16, 9);
+        check(s[0] == 1920 && s[1] == 1080, "16:9 en 20:9: 1920x1080");
+        s = PadLayout.shapeSize(1080, 2400, 16, 9);
+        check(s[0] == 1920 && s[1] == 1080, "16:9: la orientación no cambia el tamaño");
+        s = PadLayout.shapeSize(1240, 1080, 16, 9);
+        check(s[0] == 1152 && s[1] == 648, "16:9 en una pantalla casi cuadrada: a lo ancho, 1152x648");
+        s = PadLayout.shapeSize(1240, 1080, 3, 2);
+        check(s[0] % 8 == 0 && s[1] % 8 == 0 && s[0] * 2 == s[1] * 3, "otra proporción: 3:2 exacta, múltiplos de 8");
+        int[][] screens = {{1920, 1080}, {2400, 1080}, {2340, 1080}, {1280, 720}, {2560, 1440}, {1600, 720},
+                {3200, 1440}, {2560, 1600}, {1240, 1080}, {960, 540}, {854, 480}};
+        int[][] ratios = {{4, 3}, {16, 9}};
+        for (int[] sc : screens) {
+            for (int[] r : ratios) {
+                int[] v = PadLayout.shapeSize(sc[0], sc[1], r[0], r[1]);
+                boolean ok = v[0] % 8 == 0 && v[1] % 8 == 0 && v[0] * r[1] == v[1] * r[0]
+                        && v[0] <= sc[0] && v[1] <= sc[1] && v[0] > 0;
+                check(ok, r[0] + ":" + r[1] + " exacta, múltiplos de 8 y cabe: " + sc[0] + "x" + sc[1]
+                        + " -> " + v[0] + "x" + v[1]);
+            }
+            int[] four = PadLayout.shapeSize(sc[0], sc[1], 4, 3);
+            check(four[0] > Math.min(sc[1] * 4 / 3, sc[0]) - 32, "4:3 desperdicia menos de un paso: "
+                    + sc[0] + "x" + sc[1]);
+        }
+    }
+
     private static void testPadLayout() {
         int[] size = PadLayout.videoSize(1920, 1080);
         check(size[0] == 1120 && size[1] == 840, "pantalla virtual de 1120x840 para el Z2 Play");
         check(PadLayout.videoSize(1080, 1920)[0] == 1120, "la orientación no cambia el tamaño");
+        testShapeSize();
         int[][] screens = {{1920, 1080}, {2400, 1080}, {2340, 1080}, {1280, 720}, {2560, 1440}};
         for (int[] sc : screens) {
             int[] v = PadLayout.videoSize(sc[0], sc[1]);

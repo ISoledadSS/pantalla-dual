@@ -33,7 +33,7 @@ En términos USB los papeles van al revés de lo que sugiere el nombre: la secun
 
 ## Modos
 
-- Pantalla extendida: vertical, con el teclado de la principal en la segunda pantalla y un menú para abrir apps ahí.
+- Pantalla extendida: vertical u horizontal («Orientación», en la primera página), con el teclado de la principal en la segunda pantalla y un menú para abrir apps ahí.
 - Modo emulador: horizontal y sin barras del sistema, para que el emulador mande ahí la pantalla de abajo. En Azahar: Ajustes, Diseño, «Single Screen» como diseño horizontal y «Bottom Screen» para la pantalla secundaria. En el fork de melonDS: «Internal: Top, External: Bottom».
 - Modo mando: la secundaria entera es un mando para la principal, sin video, con cualquier emulador o juego que acepte mandos. Sirve también con el Moto Gamepad puesto: la secundaria y su mando se vuelven un control inalámbrico de la principal.
 - Mando Bluetooth: lo mismo, pero como mando Bluetooth, sin depuración ni servidor. Cada teléfono que lo usa es un jugador más; la secundaria en el modo mando puede ser otro al mismo tiempo.
@@ -126,7 +126,11 @@ Con un mando conectado a la secundaria (el Moto Gamepad, uno Bluetooth o uno USB
 - Automática: 4:3 con un mando conectado, la forma completa de la secundaria sin él. Es lo de antes.
 - 4:3: como la pantalla de abajo de 3DS y DS, a toda la altura y con barras a los lados.
 - 4:3 estirada: la misma pantalla de 4:3, estirada a lo ancho hasta llenar la secundaria. Deforma la imagen, pero no deja barras; los toques se reparten sobre lo estirado, así que siguen cayendo donde se ve.
-- Completa: la pantalla virtual toma la forma de la secundaria (16:9, 20:9...). Sirve cuando la app de la principal sabe dibujar en cualquier forma, como un lanzador que muestra portadas y videos en la segunda pantalla.
+- 16:9: una pantalla de 16:9 (1920x1080 en una de 2400x1080), con barras a los lados si la secundaria es más alargada.
+- 16:9 estirada: la misma, estirada hasta llenar la secundaria.
+- Completa: la pantalla virtual toma la forma de la secundaria (16:9, 20:9...). Sirve cuando la app de la principal sabe dibujar en cualquier forma.
+
+Pantalla Dual siempre centra la imagen, así que una franja negra de un solo lado la dibuja la app de la principal. Pasa con lanzadores que dibujan su segunda pantalla en 16:9 aunque la pantalla sea más ancha: en «Completa» llenan un recuadro de 16:9 pegado a un lado y dejan el resto en negro. Para ellos, 16:9 o 16:9 estirada.
 
 El primer stick va a `AXIS_X/AXIS_Y` y el segundo a `AXIS_Z/AXIS_RZ` (o `AXIS_RX/AXIS_RY` si el mando no reporta Z). Los gatillos analógicos cuentan como L2 y R2 pasada la mitad. La zona muerta es la que declara el propio mando, con un mínimo de 8 %. Si además quedan controles en pantalla (un mando conectado a media sesión), los dos se combinan: botones sumados y, en cada eje, el valor más alejado del centro.
 

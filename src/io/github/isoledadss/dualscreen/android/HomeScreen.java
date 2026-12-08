@@ -232,6 +232,12 @@ final class HomeScreen {
         page.addView(edit, margins(wrapWrap(), 0, 4, 0, 0));
         updatePadDependent(prefs.getBoolean(MainActivity.PREF_PAD, true));
 
+        page.addView(heading("Pantalla extendida"));
+        page.addView(choiceRow("Orientación", new String[]{"Vertical", "Horizontal"},
+                new int[]{MainActivity.EXTENDED_PORTRAIT, MainActivity.EXTENDED_LANDSCAPE},
+                MainActivity.PREF_EXTENDED_ORIENTATION,
+                prefs.getInt(MainActivity.PREF_EXTENDED_ORIENTATION, MainActivity.EXTENDED_PORTRAIT)));
+
         page.addView(heading("Avanzado"));
         page.addView(checkRow("Estadísticas", null, MainActivity.PREF_STATS, false, null));
         page.addView(divider(), lineParams());
