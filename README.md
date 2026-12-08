@@ -115,7 +115,14 @@ Cada dedo pertenece a la zona donde tocó primero: el que empieza en la pantalla
 
 ### Mando físico
 
-Con un mando conectado a la secundaria (el Moto Gamepad, uno Bluetooth o uno USB), el modo emulador oculta los controles en pantalla, pone la pantalla de abajo en 4:3 a toda la altura (1440x1080 en una pantalla de 1920x1080) y manda los botones, sticks, gatillos y cruceta del mando a la principal por el mismo mando HID. La página de inicio dice qué mando detectó. Durante la sesión la app se queda con esos eventos, así que B no hace de Atrás ni A de toque en la secundaria. El botón Home o Modo, si Android lo entrega a la app, abre el menú; si el sistema lo usa para ir al inicio, al volver a Pantalla Dual la sesión sigue.
+Con un mando conectado a la secundaria (el Moto Gamepad, uno Bluetooth o uno USB), el modo emulador oculta los controles en pantalla, pone la pantalla de abajo en 4:3 a toda la altura (1440x1080 en una pantalla de 1920x1080; «Pantalla sin controles» lo cambia, ver abajo) y manda los botones, sticks, gatillos y cruceta del mando a la principal por el mismo mando HID. La página de inicio dice qué mando detectó. Durante la sesión la app se queda con esos eventos, así que B no hace de Atrás ni A de toque en la secundaria. El botón Home o Modo, si Android lo entrega a la app, abre el menú; si el sistema lo usa para ir al inicio, al volver a Pantalla Dual la sesión sigue.
+
+«Pantalla sin controles» decide la forma de la pantalla virtual cuando el modo emulador no tiene controles en pantalla (por un mando conectado o por haberlos apagado). Lo que la principal dibuja en ella depende de esa forma, porque es la pantalla que la principal cree tener:
+
+- Automática: 4:3 con un mando conectado, la forma completa de la secundaria sin él. Es lo de antes.
+- 4:3: como la pantalla de abajo de 3DS y DS, a toda la altura y con barras a los lados.
+- 4:3 estirada: la misma pantalla de 4:3, estirada a lo ancho hasta llenar la secundaria. Deforma la imagen, pero no deja barras; los toques se reparten sobre lo estirado, así que siguen cayendo donde se ve.
+- Completa: la pantalla virtual toma la forma de la secundaria (16:9, 20:9...). Sirve cuando la app de la principal sabe dibujar en cualquier forma, como un lanzador que muestra portadas y videos en la segunda pantalla.
 
 El primer stick va a `AXIS_X/AXIS_Y` y el segundo a `AXIS_Z/AXIS_RZ` (o `AXIS_RX/AXIS_RY` si el mando no reporta Z). Los gatillos analógicos cuentan como L2 y R2 pasada la mitad. La zona muerta es la que declara el propio mando, con un mínimo de 8 %. Si además quedan controles en pantalla (un mando conectado a media sesión), los dos se combinan: botones sumados y, en cada eje, el valor más alejado del centro.
 

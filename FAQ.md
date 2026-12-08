@@ -12,6 +12,7 @@ La ayuda de Pantalla Dual vive aquí, no dentro de la app. El principal es el te
 - [Cómo juego entre varios](#cómo-juego-entre-varios)
 - [Cómo muevo los controles](#cómo-muevo-los-controles)
 - [Puedo usar un mando físico](#puedo-usar-un-mando-físico)
+- [La segunda pantalla sale chica o con barras](#la-segunda-pantalla-sale-chica-o-con-barras)
 - [Cómo salgo](#cómo-salgo)
 - [Cuánto retraso tiene](#cuánto-retraso-tiene)
 - [Qué significa cada mensaje](#qué-significa-cada-mensaje)
@@ -123,6 +124,17 @@ Durante una sesión, toca ··· y luego «Mover controles»: el mismo editor, p
 Sí. Con un mando conectado al secundario (el Moto Gamepad, uno Bluetooth o uno USB):
 
 - En el modo emulador, el mando reemplaza a los controles en pantalla y la pantalla de abajo usa toda la altura.
+
+## La segunda pantalla sale chica o con barras
+
+Sin controles en pantalla (porque hay un mando conectado al secundario o porque los apagaste), «Pantalla sin controles» elige su forma:
+
+- Automática: 4:3 si hay un mando conectado, completa si no.
+- 4:3: como la pantalla de abajo de 3DS y DS, con barras a los lados.
+- 4:3 estirada: lo mismo, pero estirado hasta llenar la pantalla. Se ve más ancho, sin barras.
+- Completa: toma la forma de este teléfono. Es la mejor si lo que se ve en la segunda pantalla no es la de abajo de un 3DS o DS, por ejemplo las portadas y videos de un lanzador.
+
+Si la primera página dice «Mando conectado» y no tienes ninguno, Android reportó algo de este teléfono como mando; por eso la automática eligió 4:3.
 - En el modo mando, sus botones también llegan al principal y se iluminan en la pantalla. Su botón Home funciona como HOME.
 
 ## Cómo salgo

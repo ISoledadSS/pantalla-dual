@@ -128,6 +128,10 @@ final class HomeScreen {
     private TextView gamepadName;
     private final List<View> modeRows = new ArrayList<View>();
     private final List<View> padDependent = new ArrayList<View>();
+    /** The emulator screen's shape: it only counts without on-screen controls, or with a gamepad here. */
+    private View shapeRow;
+    private boolean padOn;
+    private boolean gamepadHere;
     private boolean serverReady = true;
 
     HomeScreen(Activity activity, Palette palette, SharedPreferences prefs, String version, Actions actions) {
@@ -207,6 +211,11 @@ final class HomeScreen {
                 }));
         page.addView(divider(), lineParams());
         page.addView(layoutRow);
+        page.addView(divider(), lineParams());
+        shapeRow = pickerRow("Pantalla sin controles", MainActivity.SHAPE_NAMES, MainActivity.SHAPE_CHOICES,
+                MainActivity.SHAPES, MainActivity.PREF_SCREEN_SHAPE,
+                prefs.getInt(MainActivity.PREF_SCREEN_SHAPE, MainActivity.SHAPE_AUTO));
+        page.addView(shapeRow);
         page.addView(divider(), lineParams());
         page.addView(pickerRow("Mando", PadEditor.CONTROLLER_NAMES, PadEditor.CONTROLLER_STYLES,
                 MainActivity.PREF_CONTROLLER_STYLE, MainActivity.controllerStyle(prefs)));
@@ -315,6 +324,8 @@ final class HomeScreen {
 
     /** The gamepad attached to this phone, if any: in emulator mode it replaces the on-screen controls. */
     void setGamepad(String name) {
+        gamepadHere = name != null;
+        updateShapeRow();
         int visibility = name == null ? View.GONE : View.VISIBLE;
         gamepadRow.setVisibility(visibility);
         gamepadDivider.setVisibility(visibility);
@@ -357,10 +368,22 @@ final class HomeScreen {
     }
 
     private void updatePadDependent(boolean padOn) {
+        this.padOn = padOn;
         for (View v : padDependent) {
             v.setAlpha(padOn ? 1f : 0.4f);
             setEnabledDeep(v, padOn);
         }
+        updateShapeRow();
+    }
+
+    /** A gamepad on this phone replaces the on-screen controls, so then the shape counts too. */
+    private void updateShapeRow() {
+        if (shapeRow == null) {
+            return;
+        }
+        boolean counts = !padOn || gamepadHere;
+        shapeRow.setAlpha(counts ? 1f : 0.4f);
+        setEnabledDeep(shapeRow, counts);
     }
 
     private static void setEnabledDeep(View v, boolean enabled) {
@@ -724,6 +747,12 @@ final class HomeScreen {
     /** A setting whose value opens a list to pick from: «Mando   Switch ›». */
     private View pickerRow(final String title, final String[] labels, final int[] values, final String pref,
                            int current) {
+        return pickerRow(title, labels, labels, values, pref, current);
+    }
+
+    /** {@code choices}: what the list says for each value, when the row's short name is not enough. */
+    private View pickerRow(final String title, final String[] labels, final String[] choices, final int[] values,
+                           final String pref, int current) {
         LinearLayout row = settingRow();
         row.addView(text(title, 17, p.text, REGULAR),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -752,7 +781,7 @@ final class HomeScreen {
                         ? android.R.style.Theme_DeviceDefault_Dialog_Alert
                         : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
                         .setTitle(title)
-                        .setSingleChoiceItems(labels, chosen[0], new DialogInterface.OnClickListener() {
+                        .setSingleChoiceItems(choices, chosen[0], new DialogInterface.OnClickListener() {
                             @Override
                             public void onClick(DialogInterface dialog, int which) {
                                 dialog.dismiss();

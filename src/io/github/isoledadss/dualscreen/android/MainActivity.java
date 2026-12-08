@@ -145,6 +145,26 @@ public final class MainActivity extends Activity {
     static final String PREF_VIBRATE = "vibrar";
     /** Layout of the emulator mode's controls: 3DS or DS. */
     static final String PREF_STYLE = "diseno";
+    /**
+     * Shape of the emulator's screen when there are no on-screen controls (a gamepad on this phone,
+     * or the controls turned off). Automatic keeps the old behaviour: 4:3 with a gamepad, the
+     * whole screen without one.
+     */
+    static final String PREF_SCREEN_SHAPE = "forma_pantalla";
+    static final int SHAPE_AUTO = 0;
+    /** 4:3 like the 3DS/DS bottom screen, as tall as this screen, with bars at the sides. */
+    static final int SHAPE_4_3 = 1;
+    /** The same 4:3 screen, stretched over this whole screen. */
+    static final int SHAPE_STRETCHED = 2;
+    /** The virtual screen takes this screen's own shape (16:9, 20:9...). */
+    static final int SHAPE_FULL = 3;
+    static final int[] SHAPES = {SHAPE_AUTO, SHAPE_4_3, SHAPE_STRETCHED, SHAPE_FULL};
+    static final String[] SHAPE_NAMES = {"Automática", "4:3", "4:3 estirada", "Completa"};
+    static final String[] SHAPE_CHOICES = {
+            "Automática: 4:3 con un mando físico, completa sin él",
+            "4:3, como la de abajo de 3DS y DS",
+            "4:3 estirada a toda la pantalla",
+            "Completa, con la forma de esta pantalla"};
     /** Layout of the controller mode: Switch, PSP, N64 or PS1/PS2. */
     static final String PREF_CONTROLLER_STYLE = "diseno_mando";
     static final String PREF_STATS = "estadisticas";
@@ -195,6 +215,8 @@ public final class MainActivity extends Activity {
     private boolean controllerMode;
     /** Emulator mode with the on-screen controls (4:3 bottom screen in the middle). */
     private boolean padMode;
+    /** The video fills the whole screen, whatever its shape: the 4:3 screen stretched. */
+    private boolean stretchVideo;
     /** Controller mode as a Bluetooth gamepad (controllerMode is set too): reports go to {@link #bluetoothPad}. */
     private boolean bluetoothMode;
     private BluetoothPad bluetoothPad;
@@ -1442,6 +1464,7 @@ public final class MainActivity extends Activity {
 
         final ScrcpySession.Config config = new ScrcpySession.Config();
         config.dpi = m.densityDpi;
+        stretchVideo = false;
         // A gamepad on this phone (the Moto Gamepad, for one) takes the place of the on-screen controls.
         physicalPadMode = emulatorMode && hasPhysicalGamepad();
         padMode = emulatorMode && !physicalPadMode && prefs.getBoolean(PREF_PAD, true);
@@ -1450,19 +1473,23 @@ public final class MainActivity extends Activity {
             config.bitRate = 6000000; // less to carry over wifi, and less delay when the signal dips
         }
         if (emulatorMode) {
-            if (physicalPadMode) {
-                // 4:3 like the bottom screen, as tall as this screen; multiples of 32 suit the encoder.
-                int w = Math.min(longSide, shortSide * 4 / 3) / 32 * 32;
-                config.width = w;
-                config.height = w * 3 / 4;
-            } else if (padMode) {
+            if (padMode) {
                 // 4:3 like the 3DS/DS bottom screen, sized to the space between the controls.
                 int[] size = PadLayout.videoSize(longSide, shortSide);
                 config.width = size[0];
                 config.height = size[1];
             } else {
-                config.width = longSide;
-                config.height = shortSide;
+                int shape = screenShape(prefs, physicalPadMode);
+                if (shape == SHAPE_FULL) {
+                    config.width = longSide;
+                    config.height = shortSide;
+                } else {
+                    // 4:3 like the bottom screen, as tall as this screen; multiples of 32 suit the encoder.
+                    int w = Math.min(longSide, shortSide * 4 / 3) / 32 * 32;
+                    config.width = w;
+                    config.height = w * 3 / 4;
+                }
+                stretchVideo = shape == SHAPE_STRETCHED;
             }
             config.systemDecorations = false;
             config.imeLocal = false;
@@ -1484,6 +1511,15 @@ public final class MainActivity extends Activity {
                 runSession(device, config, withPad, generation);
             }
         }, "session-start").start();
+    }
+
+    /** The shape to use without on-screen controls, with "automatic" resolved. */
+    static int screenShape(SharedPreferences prefs, boolean physicalPad) {
+        int shape = prefs.getInt(PREF_SCREEN_SHAPE, SHAPE_AUTO);
+        if (shape != SHAPE_4_3 && shape != SHAPE_STRETCHED && shape != SHAPE_FULL) {
+            shape = physicalPad ? SHAPE_4_3 : SHAPE_FULL;
+        }
+        return shape;
     }
 
     private void runSession(UsbDevice device, ScrcpySession.Config config, boolean withPad, final int generation) {
@@ -2211,6 +2247,7 @@ public final class MainActivity extends Activity {
         final Controller pc = padController;
         final ScrcpySession ps = padSession;
         final AdbConnection c = adb;
+        stretchVideo = false;
         BluetoothPad bp = bluetoothPad;
         bluetoothPad = null;
         bluetoothMode = false;
@@ -2780,7 +2817,8 @@ public final class MainActivity extends Activity {
         }
         int w = cw;
         int h = ch;
-        if (videoWidth > 0 && videoHeight > 0) {
+        // Stretched: the whole screen. Touches still land right: they are scaled by the view's size.
+        if (!stretchVideo && videoWidth > 0 && videoHeight > 0) {
             float scale = Math.min(cw / (float) videoWidth, ch / (float) videoHeight);
             w = Math.round(videoWidth * scale);
             h = Math.round(videoHeight * scale);
