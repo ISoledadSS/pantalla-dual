@@ -124,11 +124,13 @@ El primer stick va a `AXIS_X/AXIS_Y` y el segundo a `AXIS_Z/AXIS_RZ` (o `AXIS_RX
 Para jugar entre varios: cada teléfono con la app y Android 9 o superior se vuelve un mando Bluetooth de la principal, como uno de tienda. No hay depuración, ni servidor de scrcpy, ni cable. La principal no necesita la app: lo vincula desde sus ajustes de Bluetooth y lo ve como un mando más, con el nombre Bluetooth de ese teléfono, así que en cada emulador se asigna a un jugador.
 
 - Usa el perfil HID Device de Android (`BluetoothHidDevice`, Android 9) con el mismo reporte de 11 bytes que el mando por UHID. El descriptor solo agrega el Report ID 1: botones, ejes y cruceta son los mismos, y sirven los mismos diseños y la misma asignación.
+- En Android 12 o superior, la primera vez Android pide el permiso «Dispositivos cercanos» (`BLUETOOTH_CONNECT` para actuar como mando y `BLUETOOTH_ADVERTISE` para hacerse visible). Hasta Android 11 se concede al instalar.
 - La primera vez, la app pide al sistema dejar el teléfono visible dos minutos; la principal lo busca, lo vincula y los dos confirman el código. Si la principal no conecta el mando por su cuenta después de vincularlo, la app lo conecta desde su lado. Las siguientes veces se reconecta sola al anfitrión que recuerda el sistema (su «cable virtual»), sin guardar direcciones propias. Si se pierde la conexión, tocar un control la intenta otra vez, como al despertar un mando; ··· y luego «Elegir teléfono» conecta a mano con uno ya vinculado.
 - Android deja que una sola app a la vez actúe como mando o teclado Bluetooth, y solo mientras está en pantalla: si la app sale de la pantalla, el sistema la suelta y la principal ve que el mando se va; al volver, la app lo toma de nuevo y se reconecta. Por eso la pantalla no se apaga en este modo.
-- Sale como máximo un reporte cada 12 ms, siempre el estado más nuevo (los intermedios se descartan en lugar de hacer fila). El último se repite 60 ms después, porque un reporte perdido en el aire dejaría un botón apretado, y luego cada segundo mientras hay conexión: tras 5 segundos sin datos, la pila Bluetooth de Android pasa el enlace de un mando a un modo de ahorro (sniff) más lento, y el siguiente botón esperaría. Con «Estadísticas», la pantalla dice cuántos reportes salieron en el último segundo.
+- Sale como máximo un reporte cada 16 ms (unos 60 por segundo, un cuadro de un juego a 60 Hz), siempre el estado más nuevo (los intermedios se descartan en lugar de hacer fila). Más reportes no llegarían antes al juego y ocuparían aire: en la principal, el Bluetooth comparte la radio con el wifi de 2.4 GHz. El último se repite 60 ms después, porque un reporte perdido en el aire dejaría un botón apretado, y luego cada segundo mientras hay conexión: tras 5 segundos sin datos, la pila Bluetooth de Android pasa el enlace de un mando a un modo de ahorro (sniff) más lento, y el siguiente botón esperaría. Con «Estadísticas», la pantalla dice cuántos reportes salieron en el último segundo.
 - Lo que la principal mande al mando (reportes de salida, por ejemplo) no se lee: se responde y se descarta.
-- Algunos fabricantes quitan el perfil HID Device del sistema; ahí la app lo dice y este modo no está disponible.
+- Algunos fabricantes quitan el perfil HID Device del sistema; ahí la app lo dice y este modo no está disponible. Android 8 lo trae, pero apagado de fábrica y sin API pública, así que en la práctica una app no puede usarlo.
+- Con mandos Bluetooth y la secundaria por wifi a la vez, la principal reparte su radio entre los dos. En 2.4 GHz comparten banda y pueden aparecer pausas en ambos mandos; en una red de 5 GHz (la del módem, o el punto de acceso de quien lo comparta, configurado en 5 GHz) casi desaparecen. Por cable, la secundaria no usa la radio.
 - `android.jar` de la API 23, contra el que compila `build.sh`, no trae esas clases de Android 9: se compila contra declaraciones suyas en `stubs/`, que no entran al APK, así que el teléfono usa las propias. Las firmas y constantes son las de la lista de la API pública de Android 9 (`api/current.txt` de AOSP, `android-9.0.0_r1`). La app no toca esas clases en versiones anteriores.
 
 ## Latencia
@@ -154,6 +156,19 @@ Cada versión publicada lleva `actualizacion.txt`, escrito por `tools/actualizac
 - `build.sh` copia `notas/vX.Y.md` dentro del APK como `assets/novedades.md`. La primera vez que corre una versión después de una actualización (`lastUpdateTime` posterior a `firstInstallTime`), la app las muestra una vez; después de una instalación nueva, no.
 - Las peticiones van con un `User-Agent` propio, sin el modelo del teléfono.
 
+## Versión de Android de destino
+
+La app declara Android 16 (`targetSdkVersion` 36). Play Protect avisa al instalar una app que apunta a más de dos versiones por debajo de la del teléfono; con la 28 de antes, los teléfonos recientes mostraban que la app «fue creada para una versión anterior». Apuntar a Android 16 trae estas reglas, que la app cumple:
+
+- Los `PendingIntent` que el sistema llena (el permiso USB y el resultado de una instalación) se declaran mutables y van a un destino explícito, este paquete.
+- Los receptores registrados en tiempo de ejecución son privados (`RECEIVER_NOT_EXPORTED`): solo los alcanzan el sistema y la propia app. El de las instalaciones además exige el permiso de firma propio.
+- El permiso de Bluetooth se pide en tiempo de ejecución desde Android 12 («Dispositivos cercanos»); `BLUETOOTH` y `BLUETOOTH_ADMIN` quedan solo hasta Android 11.
+- Desde Android 11, una app solo ve las apps que declara: el `<queries>` del manifiesto declara la acción de confirmar instalaciones, para que la revisión de que esa pantalla es del sistema siga funcionando.
+- Desde Android 15 la ventana ocupa la pantalla completa, detrás de las barras: la primera página se aparta de las barras y del recorte de la cámara. Las sesiones ya eran de pantalla completa; ahora llegan también a la zona del recorte. Los controles quedan lejos de los bordes cortos, y si alguno cae bajo la cámara de algún teléfono se mueve con «Mover y ajustar controles».
+- En Android 16, Atrás ya no llega por `onBackPressed()` sino por `OnBackInvokedCallback`. La app lo toma durante las sesiones y los editores, y lo suelta en la primera página, donde Atrás sale de la app como en cualquier otra.
+
+No apunta a Android 17 (37) todavía: ahí el acceso a la red local pasa a necesitar un permiso en tiempo de ejecución, y el modo inalámbrico tendría que pedirlo.
+
 ## Compilar
 
 Sin Gradle, con paquetes de Ubuntu 24.04 (o WSL en Windows):
@@ -163,7 +178,7 @@ sudo apt-get install aapt zipalign apksigner dalvik-exchange android-sdk-platfor
 ./build.sh
 ```
 
-`build.sh` llama a `tools/deps.sh`, que descarga Conscrypt de Maven Central y lo rechaza si su SHA-256 no es el escrito en el script. Las clases de Android 9 del mando Bluetooth se compilan contra `stubs/` y `build.sh` falla si alguna de esas declaraciones terminara dentro del APK.
+`build.sh` llama a `tools/deps.sh`, que descarga Conscrypt de Maven Central y lo rechaza si su SHA-256 no es el escrito en el script. Las clases más nuevas que ese `android.jar` no trae (las del mando Bluetooth, de Android 9, y las del gesto Atrás, de Android 13) se compilan contra declaraciones en `stubs/`, y `build.sh` falla si alguna terminara dentro del APK. Los métodos nuevos de clases que sí existen se llaman por reflexión, solo en las versiones que los tienen.
 
 Si no hay llave de publicación, `build.sh` crea una de prueba en `keystore/debug.jks`. La carpeta `keystore/` está en `.gitignore` y nunca debe subirse.
 
@@ -230,6 +245,7 @@ java -cp build/jvm:$CP io.github.isoledadss.dualscreen.test.SelfTest
 - La conexión cifrada no se ha probado todavía en un Moto Z2 Play con Android 8: Conscrypt firmando con una llave del Keystore depende de cómo cada fabricante implementó el Keymaster.
 - Por Bluetooth solo va el mando. El video no cabe: Bluetooth da unos pocos Mbps en el mejor caso y ADB no viaja por él.
 - El mando Bluetooth necesita Android 9 en el teléfono que lo usa (el Moto Z2 Play, con Android 8, no puede) y que el fabricante haya dejado el perfil HID Device. Se suelta si la app sale de la pantalla.
+- Con mandos Bluetooth en la principal, el modo inalámbrico en 2.4 GHz puede tener pausas: mejor 5 GHz (ver «Mando Bluetooth»).
 
 ## Contribuir
 

@@ -102,6 +102,13 @@ public final class MainActivity extends Activity {
     private static final int REQUEST_PICK_SERVER = 1;
     private static final int REQUEST_ENABLE_BLUETOOTH = 2;
     private static final int REQUEST_VISIBLE = 3;
+    private static final int REQUEST_NEARBY = 4;
+    /**
+     * Android 12 and newer ask for these at run time ("Nearby devices"): CONNECT to act as the
+     * gamepad, ADVERTISE to become visible for pairing. One prompt covers both.
+     */
+    private static final String[] NEARBY_PERMISSIONS = {
+            "android.permission.BLUETOOTH_CONNECT", "android.permission.BLUETOOTH_ADVERTISE"};
     /** How long this phone stays visible to the main phone's search, when asked. */
     private static final int VISIBLE_SECONDS = 120;
     /** What to do once the USB permission arrives. */
@@ -178,6 +185,8 @@ public final class MainActivity extends Activity {
     private PadEditor sessionEditor;
     /** Moving the controls, from the first page (no session). */
     private boolean editorMode;
+    /** The back callback while it is taken (Android 13 and newer), or null. */
+    private Object backRegistration;
 
     // Session state; the generation number discards callbacks from finished sessions.
     private int sessionGeneration;
@@ -274,10 +283,11 @@ public final class MainActivity extends Activity {
         IntentFilter filter = new IntentFilter(ACTION_USB_PERMISSION);
         filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
         filter.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);
-        registerReceiver(usbReceiver, filter);
+        // Closed to other apps: the USB answer comes through this app's own PendingIntent.
+        Compat.registerPrivateReceiver(this, usbReceiver, filter, null, null);
         updater = new Updater(this, prefs);
         updater.cleanUp();
-        registerReceiver(installReceiver, new IntentFilter(Updater.ACTION_INSTALL_STATUS),
+        Compat.registerPrivateReceiver(this, installReceiver, new IntentFilter(Updater.ACTION_INSTALL_STATUS),
                 Updater.PERMISSION_INSTALL_STATUS, ui);
         watchWifi();
         InputManager input = (InputManager) getSystemService(Context.INPUT_SERVICE);
@@ -415,15 +425,26 @@ public final class MainActivity extends Activity {
         }
     }
 
+    /** Up to Android 15, and wherever the system still calls it. */
     @Override
     public void onBackPressed() {
+        if (!handleBack()) {
+            super.onBackPressed();
+        }
+    }
+
+    /**
+     * Back inside the app: true if it was used here, false on the first page, where back leaves
+     * the app as anywhere else.
+     */
+    private boolean handleBack() {
         if (editorMode) {
             showSetup();
-            return;
+            return true;
         }
         if (sessionEditor != null) {
             closeSessionEditor();
-            return;
+            return true;
         }
         if (displayMode && bluetoothMode) {
             if (bluetoothState == BluetoothPad.CONNECTED) {
@@ -431,7 +452,7 @@ public final class MainActivity extends Activity {
             } else {
                 stopSession(null);
             }
-            return;
+            return true;
         }
         if (displayMode) {
             Controller c = controllerMode ? padController : controller;
@@ -443,9 +464,27 @@ public final class MainActivity extends Activity {
             } else {
                 c.pressKey(ControlMessages.KEYCODE_BACK);
             }
-            return;
+            return true;
         }
-        super.onBackPressed();
+        return false;
+    }
+
+    private final Runnable backAction = new Runnable() {
+        @Override
+        public void run() {
+            handleBack();
+        }
+    };
+
+    /**
+     * Android 16 gives an app that targets it no onBackPressed(): back reaches it only through a
+     * callback, taken while a session or an editor is open and let go on the first page.
+     */
+    private void updateBackInterception() {
+        boolean inside = displayMode || editorMode;
+        if (inside != (backRegistration != null)) {
+            backRegistration = Compat.interceptBack(this, backRegistration, inside ? backAction : null);
+        }
     }
 
     // ------------------------------------------------------------------ setup page
@@ -473,6 +512,8 @@ public final class MainActivity extends Activity {
         applySetupChrome(palette);
         home = new HomeScreen(this, palette, prefs, versionName(), homeActions);
         setContentView(home.root());
+        Compat.padForSystemBars(home.root());
+        updateBackInterception();
         home.setGamepad(physicalGamepadName());
         refreshConnectionStatus();
         refreshServerStatus();
@@ -903,8 +944,9 @@ public final class MainActivity extends Activity {
         }
         pendingAction = action;
         Intent i = new Intent(ACTION_USB_PERMISSION);
-        i.setPackage(getPackageName());
-        PendingIntent pi = PendingIntent.getBroadcast(this, 0, i, PendingIntent.FLAG_UPDATE_CURRENT);
+        i.setPackage(getPackageName()); // explicit: only this app can receive it
+        // Mutable: the system adds the device and the answer to it.
+        PendingIntent pi = PendingIntent.getBroadcast(this, 0, i, Compat.mutable(PendingIntent.FLAG_UPDATE_CURRENT));
         usbManager.requestPermission(device, pi);
         setStatus(HomeScreen.WORKING, "Acepta el permiso de USB", "Aparece en esta pantalla.");
         return false;
@@ -1951,6 +1993,10 @@ public final class MainActivity extends Activity {
                             + ". Úsalo en el modo mando, con cable o wifi.");
             return;
         }
+        if (!hasNearbyPermission()) {
+            requestPermissions(NEARBY_PERMISSIONS, REQUEST_NEARBY); // onRequestPermissionsResult() comes back here
+            return;
+        }
         BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
         if (adapter == null) {
             setStatus(HomeScreen.ERROR, "Este teléfono no tiene Bluetooth", null);
@@ -1970,6 +2016,34 @@ public final class MainActivity extends Activity {
             startActivityForResult(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), REQUEST_ENABLE_BLUETOOTH);
         } catch (ActivityNotFoundException | SecurityException e) {
             setStatus(HomeScreen.ERROR, "Falta encender el Bluetooth", "Enciéndelo en los ajustes y vuelve a intentar.");
+        }
+    }
+
+    /** Granted at install up to Android 11; from Android 12 on, asked the first time. */
+    private boolean hasNearbyPermission() {
+        if (Build.VERSION.SDK_INT < 31) {
+            return true;
+        }
+        for (String p : NEARBY_PERMISSIONS) {
+            if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != REQUEST_NEARBY || displayMode) {
+            return;
+        }
+        if (hasNearbyPermission()) {
+            startBluetooth();
+        } else {
+            setStatus(HomeScreen.ERROR, "Falta el permiso «Dispositivos cercanos»",
+                    "Sin él, Android no deja que este teléfono actúe como mando Bluetooth. Se da en Ajustes, "
+                            + "Aplicaciones, Pantalla Dual, Permisos.");
         }
     }
 
@@ -2370,6 +2444,7 @@ public final class MainActivity extends Activity {
             }
         });
         setContentView(displayRoot);
+        updateBackInterception();
     }
 
     private final SurfaceHolder.Callback surfaceCallback = new SurfaceHolder.Callback() {
@@ -2522,6 +2597,7 @@ public final class MainActivity extends Activity {
                     }
                 });
         setContentView(editor.view());
+        updateBackInterception();
     }
 
     /** Over a session: the layout in use; the main phone gets a released gamepad meanwhile. */

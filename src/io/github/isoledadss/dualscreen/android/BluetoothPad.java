@@ -71,8 +71,13 @@ final class BluetoothPad {
     private static final long REGISTER_TIMEOUT_MS = 5000;
     private static final long REGISTER_RETRY_MS = 600;
     private static final long CONNECT_TIMEOUT_MS = 12000;
-    /** At most one report this often (about 80 a second), always the newest state. */
-    private static final long MIN_INTERVAL_MS = 12;
+    /**
+     * At most one report this often (about 60 a second, a frame of a 60 Hz game), always the
+     * newest state. More would not reach the game sooner, and on the main phone Bluetooth shares
+     * the radio with a 2.4 GHz wifi: every report it does not have to receive is air time left
+     * for the other link.
+     */
+    private static final long MIN_INTERVAL_MS = 16;
     /** The last state once more this long after it went: a report lost on the air would leave a button held. */
     private static final long REPEAT_MS = 60;
     /**
@@ -140,7 +145,7 @@ final class BluetoothPad {
     void start() {
         IntentFilter filter = new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED);
         filter.addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED);
-        context.registerReceiver(receiver, filter, null, bt);
+        Compat.registerPrivateReceiver(context, receiver, filter, null, bt); // system broadcasts only
         bt.post(new Runnable() {
             @Override
             public void run() {

@@ -254,9 +254,9 @@ final class Updater {
         PackageInstaller.Session session = context.getPackageManager().getPackageInstaller().openSession(id);
         try {
             Intent result = new Intent(ACTION_INSTALL_STATUS).setPackage(context.getPackageName());
-            // Mutable, as every PendingIntent with targetSdkVersion 28: the system adds the result
-            // to it. With targetSdkVersion 31 or newer it would need PendingIntent.FLAG_MUTABLE.
-            PendingIntent pending = PendingIntent.getBroadcast(context, id, result, PendingIntent.FLAG_UPDATE_CURRENT);
+            // Mutable, because the system adds the result to it; explicit, so only this app gets it.
+            PendingIntent pending = PendingIntent.getBroadcast(context, id, result,
+                    Compat.mutable(PendingIntent.FLAG_UPDATE_CURRENT));
             session.commit(pending.getIntentSender());
         } finally {
             session.close();

@@ -97,14 +97,20 @@ Por wifi, el secundario manda señales cortas cada 40 ms para que el wifi del pr
 
 Con el mando Bluetooth: cada amigo instala Pantalla Dual en su teléfono (Android 9 o superior) y su teléfono se vuelve un mando más del principal. No hace falta cable ni depuración, y el principal no necesita la app.
 
-1. En el teléfono que hará de mando, elige el diseño en «Mando» (en Controles) y toca «Mando Bluetooth». Si el Bluetooth está apagado, la app pide encenderlo.
+1. En el teléfono que hará de mando, elige el diseño en «Mando» (en Controles) y toca «Mando Bluetooth». Con Android 12 o superior, la primera vez pide el permiso «Dispositivos cercanos»: acéptalo. Si el Bluetooth está apagado, la app pide encenderlo.
 2. La primera vez, la app pide que el teléfono sea visible por dos minutos: acepta. En la pantalla aparece su nombre Bluetooth.
 3. En el principal, abre los ajustes de Bluetooth, busca ese nombre y vincúlalo. Acepta el código en los dos teléfonos. Si el aviso pregunta por contactos o mensajes, no hace falta permitirlo.
 4. Listo: el principal lo ve como un mando con el nombre de ese teléfono. En los emuladores que aceptan varios jugadores (RetroArch, por ejemplo), elige en la configuración de cada jugador cuál es su mando.
 
 Las siguientes veces basta con tocar «Mando Bluetooth»: se reconecta solo. Si se corta, toca cualquier control para reconectar, o ··· y luego «Elegir teléfono». El secundario, en el modo mando por cable o wifi, puede ser otro jugador al mismo tiempo.
 
-La app tiene que quedarse en pantalla: si sales de ella, Android suelta el mando y el principal lo pierde hasta que vuelvas. Algunos fabricantes quitan de sus teléfonos la función que lo hace posible; ahí la app lo avisa.
+La app tiene que quedarse en pantalla: si sales de ella, Android suelta el mando y el principal lo pierde hasta que vuelvas. Algunos fabricantes quitan de sus teléfonos la función que lo hace posible; ahí la app lo avisa. En Android 8 viene apagada de fábrica, así que el Moto Z2 Play no puede: él juega con el modo mando.
+
+Si los mandos se congelan a ratos o solo responde uno:
+
+- Con el secundario por wifi y mandos Bluetooth a la vez, el principal reparte la misma radio entre los dos. En 2.4 GHz comparten banda y se estorban; usa una red de 5 GHz (si alguno de los teléfonos comparte su punto de acceso, configúralo en 5 GHz) o conecta el secundario por cable.
+- En el emulador, cada mando tiene que estar asignado a un jugador distinto. Si dos quedan en el mismo jugador, o uno en el 3 cuando el juego es de dos, ese no responde. En Mupen64Plus FZ se asigna en su configuración de controles, por jugador.
+- Si un mando se desconectó y volvió, algunos emuladores no lo reconocen hasta reasignarlo o reabrir el juego.
 
 ## Cómo muevo los controles
 
@@ -130,7 +136,7 @@ Los botones llegan al principal en pocos milisegundos. La imagen tarda más, por
 Por cable hay menos retraso que por wifi. Sin cable ayuda:
 
 - Usar el punto de acceso del secundario en lugar de un módem: cada paquete cruza el aire una vez y no dos.
-- Usar 5 GHz en lugar de 2.4 GHz, que está más saturada y la comparte el Bluetooth.
+- Usar 5 GHz en lugar de 2.4 GHz, que está más saturada y la comparte el Bluetooth. Con mandos Bluetooth conectados al principal, 5 GHz es casi obligatorio: en 2.4 GHz se estorban y aparecen pausas en todos los mandos.
 
 «Estadísticas», en la app, muestra cuadros por segundo, cuánto tarda cada cuadro dentro del decodificador del secundario, el bitrate, los cuadros saltados y la ida y vuelta por la red de los mensajes de control, con el máximo del último segundo. El tiempo del decodificador no es el retraso total, solo un tramo. Un máximo alto en la ida y vuelta delata las pausas del wifi.
 
@@ -144,6 +150,7 @@ Por cable hay menos retraso que por wifi. Sin cable ayuda:
 - «Este teléfono no puede ser mando Bluetooth»: tiene Android 8 o anterior, o su fabricante quitó el perfil HID Device. Ese teléfono puede usar el modo mando por cable o wifi.
 - «Otra app usa el Bluetooth como mando o teclado»: Android deja que solo una app a la vez lo haga. Ciérrala y vuelve a intentar.
 - «Falta vincularlo»: el principal todavía no lo vincula; sigue los pasos de «Cómo juego entre varios».
+- «Falta el permiso «Dispositivos cercanos»»: Android 12 o superior lo pide para que el teléfono actúe como mando. Se da en Ajustes, Aplicaciones, Pantalla Dual, Permisos.
 
 ## Qué no funciona
 
