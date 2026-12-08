@@ -159,10 +159,12 @@ public final class MainActivity extends Activity {
     /** The virtual screen takes this screen's own shape (16:9, 20:9...). */
     static final int SHAPE_FULL = 3;
     /**
-     * 16:9, for apps that draw a 16:9 picture whatever the screen (some launchers): on a longer
-     * screen, the whole shape leaves them a black strip on one side.
+     * 16:9, always 1920x1080 like a Full HD screen, whatever this screen: some launchers draw their
+     * second screen in a fixed 1920x1080 box, and on a larger virtual screen the rest stays black.
      */
     static final int SHAPE_16_9 = 4;
+    static final int WIDE_WIDTH = 1920;
+    static final int WIDE_HEIGHT = 1080;
     /** The same 16:9 screen, stretched over this whole screen. */
     static final int SHAPE_16_9_STRETCHED = 5;
     static final int[] SHAPES = {SHAPE_AUTO, SHAPE_4_3, SHAPE_4_3_STRETCHED, SHAPE_16_9, SHAPE_16_9_STRETCHED,
@@ -172,7 +174,7 @@ public final class MainActivity extends Activity {
             "Automática: 4:3 con un mando físico, completa sin él",
             "4:3, como la de abajo de 3DS y DS",
             "4:3 estirada a toda la pantalla",
-            "16:9, como la de muchos lanzadores",
+            "16:9 en 1920x1080, como una pantalla Full HD",
             "16:9 estirada a toda la pantalla",
             "Completa, con la forma de esta pantalla"};
     /** Orientation of the extended screen: portrait, as it always was, or landscape. */
@@ -1497,9 +1499,11 @@ public final class MainActivity extends Activity {
                 if (shape == SHAPE_FULL) {
                     config.width = longSide;
                     config.height = shortSide;
+                } else if (shape == SHAPE_16_9 || shape == SHAPE_16_9_STRETCHED) {
+                    config.width = WIDE_WIDTH;
+                    config.height = WIDE_HEIGHT;
                 } else {
-                    boolean wide = shape == SHAPE_16_9 || shape == SHAPE_16_9_STRETCHED;
-                    int[] size = PadLayout.shapeSize(longSide, shortSide, wide ? 16 : 4, wide ? 9 : 3);
+                    int[] size = PadLayout.shapeSize(longSide, shortSide, 4, 3);
                     config.width = size[0];
                     config.height = size[1];
                 }

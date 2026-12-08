@@ -126,11 +126,11 @@ Con un mando conectado a la secundaria (el Moto Gamepad, uno Bluetooth o uno USB
 - Automática: 4:3 con un mando conectado, la forma completa de la secundaria sin él. Es lo de antes.
 - 4:3: como la pantalla de abajo de 3DS y DS, a toda la altura y con barras a los lados.
 - 4:3 estirada: la misma pantalla de 4:3, estirada a lo ancho hasta llenar la secundaria. Deforma la imagen, pero no deja barras; los toques se reparten sobre lo estirado, así que siguen cayendo donde se ve.
-- 16:9: una pantalla de 16:9 (1920x1080 en una de 2400x1080), con barras a los lados si la secundaria es más alargada.
+- 16:9: siempre 1920x1080, como una pantalla Full HD, sea cual sea la secundaria; con barras a los lados si la secundaria es más alargada.
 - 16:9 estirada: la misma, estirada hasta llenar la secundaria.
 - Completa: la pantalla virtual toma la forma de la secundaria (16:9, 20:9...). Sirve cuando la app de la principal sabe dibujar en cualquier forma.
 
-Pantalla Dual siempre centra la imagen, así que una franja negra de un solo lado la dibuja la app de la principal. Pasa con lanzadores que dibujan su segunda pantalla en 16:9 aunque la pantalla sea más ancha: en «Completa» llenan un recuadro de 16:9 pegado a un lado y dejan el resto en negro. Para ellos, 16:9 o 16:9 estirada.
+Pantalla Dual siempre centra la imagen, así que una franja negra en uno o dos bordes la dibuja la app de la principal. Pasa con lanzadores que dibujan su segunda pantalla en un recuadro fijo de 1920x1080: en una pantalla virtual más grande (con «Completa» en un teléfono de 2756x1268, por ejemplo) llenan solo ese recuadro y el resto queda en negro. Para ellos está 16:9, que mide justo eso, o 16:9 estirada.
 
 El primer stick va a `AXIS_X/AXIS_Y` y el segundo a `AXIS_Z/AXIS_RZ` (o `AXIS_RX/AXIS_RY` si el mando no reporta Z). Los gatillos analógicos cuentan como L2 y R2 pasada la mitad. La zona muerta es la que declara el propio mando, con un mínimo de 8 %. Si además quedan controles en pantalla (un mando conectado a media sesión), los dos se combinan: botones sumados y, en cada eje, el valor más alejado del centro.
 

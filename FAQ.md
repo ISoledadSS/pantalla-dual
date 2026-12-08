@@ -133,11 +133,11 @@ Sin controles en pantalla (porque hay un mando conectado al secundario o porque 
 - Automática: 4:3 si hay un mando conectado, completa si no.
 - 4:3: como la pantalla de abajo de 3DS y DS, con barras a los lados.
 - 4:3 estirada: lo mismo, pero estirado hasta llenar la pantalla. Se ve más ancho, sin barras.
-- 16:9: la forma de muchos lanzadores, con barras a los lados si este teléfono es más alargado.
+- 16:9: 1920x1080, como una pantalla Full HD, con barras a los lados si este teléfono es más alargado.
 - 16:9 estirada: lo mismo, estirado hasta llenar la pantalla.
 - Completa: toma la forma de este teléfono, para apps que dibujan en cualquier forma.
 
-Si queda una franja negra de un solo lado, no es Pantalla Dual: siempre centra la imagen. Es la app del principal, que dibuja en una forma fija aunque la pantalla sea más ancha (muchos lanzadores, en 16:9). Elige esa forma: 16:9, o 16:9 estirada para llenar la pantalla.
+Si queda una franja negra en uno o dos bordes, no es Pantalla Dual: siempre centra la imagen. Es la app del principal, que dibuja en un recuadro fijo aunque la pantalla sea más grande; muchos lanzadores usan 1920x1080. Elige 16:9, que mide justo eso, o 16:9 estirada para llenar la pantalla.
 
 Si la primera página dice «Mando conectado» y no tienes ninguno, Android reportó algo de este teléfono como mando; por eso la automática eligió 4:3.
 

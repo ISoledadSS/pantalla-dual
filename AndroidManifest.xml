@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="io.github.isoledadss.dualscreen"
-    android:versionCode="12"
-    android:versionName="0.12">
+    android:versionCode="13"
+    android:versionName="0.13">
 
     <!-- Targets Android 16: Play Protect warns about apps that target more than two versions below
          the phone's. Android 17's local network permission only applies from target 37 on. -->
