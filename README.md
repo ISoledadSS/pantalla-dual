@@ -258,6 +258,10 @@ java -cp build/jvm:$CP io.github.isoledadss.dualscreen.test.SelfTest
 
 Cada push y pull request pasa por `build.yml`: pruebas en la JVM, la comparación del SPS contra FFmpeg y la compilación del APK. Un cambio que rompa alguna de las tres no se integra. Para reportar un problema de latencia, incluye lo que muestra «Estadísticas» y el modelo de los dos teléfonos.
 
+## Apoyar
+
+Si Pantalla Dual te sirve, puedes apoyar su desarrollo en [Ko-fi](https://ko-fi.com/isoledadss).
+
 ## Créditos
 
 - [scrcpy](https://github.com/Genymobile/scrcpy) (Apache 2.0): servidor que corre en la principal y protocolo de control. Ver `NOTICE`.
