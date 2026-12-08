@@ -60,6 +60,17 @@ public final class VideoChecks {
         // Dark but not black (a night sky in the art) is still picture.
         p = BlackBorders.find(frame(w, h, new int[]{40, 20, 160, 100}, 0xff141030), w, h);
         c.check(near(p, 0.2f, 20f / h, 0.8f, 100f / h, slack), "recorte: lo oscuro con color cuenta como imagen");
+        // Very dark art (a night sky) is still picture; black read as 16 (the wrong colour range) is not.
+        p = BlackBorders.find(frame(w, h, new int[]{0, 17, 140, 113}, 0xff0c0818), w, h);
+        c.check(near(p, 0f, 17f / h, 0.7f, 1f, slack), "recorte: un cielo casi negro cuenta como imagen");
+        int[] grey = frame(w, h, new int[]{86, 0, 200, 44}, 0xffb0a0c0);
+        for (int i = 0; i < grey.length; i++) {
+            if ((grey[i] & 0xffffff) != 0xb0a0c0) {
+                grey[i] = 0xff101010 + (i % 4) * 0x010101;
+            }
+        }
+        p = BlackBorders.find(grey, w, h);
+        c.check(near(p, 0.43f, 0f, 1f, 44f / h, slack), "recorte: el negro leído como 16 sigue siendo borde");
         // A whole picture, or black thinner than 2 % on every side: nothing to cut.
         p = BlackBorders.find(frame(w, h, new int[]{0, 0, 200, 113}, 0xff808080), w, h);
         c.check(p != null && BlackBorders.isWhole(p), "recorte: sin bordes no hay nada que cortar");

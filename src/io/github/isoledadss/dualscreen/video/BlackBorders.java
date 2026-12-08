@@ -11,8 +11,11 @@ package io.github.isoledadss.dualscreen.video;
  */
 public final class BlackBorders {
 
-    /** Brighter than this in any channel is picture. Video black decodes to 0 or a few steps above. */
-    static final int LIT = 32;
+    /**
+     * Brighter than this in any channel is picture. Video black decodes to 0, or to 16 when the
+     * colour range is read wrong; a night sky in a launcher's art can be little more than that.
+     */
+    static final int LIT = 20;
     /** A row or column with fewer lit pixels than this share of its length is border: noise, a thin line. */
     static final float MIN_LIT_SHARE = 0.02f;
     /** Less black than this share of the frame on every side is nothing to cut. */

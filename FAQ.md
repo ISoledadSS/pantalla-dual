@@ -139,6 +139,8 @@ Sin controles en pantalla (porque hay un mando conectado al secundario o porque 
 
 Si la imagen queda en un recuadro con negro alrededor, no es Pantalla Dual: siempre centra la imagen. Es la app del principal, que dibuja en un recuadro propio aunque la pantalla sea más grande. Toca ··· y luego «Recortar»: Pantalla Dual busca dónde termina el negro y agranda el recuadro hasta llenar la pantalla (estirado si elegiste una forma «estirada»). «Sin recorte» lo regresa. Si la app cambia su recuadro, por ejemplo al abrir un juego, vuelve a tocarlo.
 
+Si el recorte deja fuera un pedazo del recuadro, prueba otra forma, como 4:3: hay apps que acomodan su recuadro según el tamaño de la pantalla, y en alguna forma no les cabe completo. Lo que no llega al secundario, el recorte no lo puede mostrar.
+
 Si la primera página dice «Mando conectado» y no tienes ninguno, Android reportó algo de este teléfono como mando; por eso la automática eligió 4:3.
 
 La pantalla extendida no usa esta opción: toma la forma de este teléfono, en vertical u horizontal según «Orientación».

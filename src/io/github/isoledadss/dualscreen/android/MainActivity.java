@@ -1518,6 +1518,7 @@ public final class MainActivity extends Activity {
                     config.height = size[1];
                 }
                 stretchVideo = shape == SHAPE_4_3_STRETCHED || shape == SHAPE_16_9_STRETCHED;
+                config.dpi = PadLayout.shapeDensity(longSide, shortSide, config.width, config.height, m.densityDpi);
             }
             config.systemDecorations = false;
             config.imeLocal = false;

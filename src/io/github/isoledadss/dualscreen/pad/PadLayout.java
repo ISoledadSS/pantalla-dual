@@ -263,6 +263,20 @@ public final class PadLayout {
         return new int[]{w, w / ratioW * ratioH};
     }
 
+    /**
+     * The density for a virtual screen of {@code width x height} that this screen shows enlarged or
+     * shrunk to fit (1920x1080 on a 2756x1268 screen grows by 1.17). With this phone's own density
+     * it would have fewer dp than this screen, and apps that lay out in dp would not fit where they
+     * fit on this phone; scaled, a dp measures the same on both and text comes out its usual size.
+     */
+    public static int shapeDensity(int screenWidth, int screenHeight, int width, int height, int densityDpi) {
+        int longSide = Math.max(screenWidth, screenHeight);
+        int shortSide = Math.min(screenWidth, screenHeight);
+        float magnify = Math.min(longSide / (float) Math.max(width, height),
+                shortSide / (float) Math.min(width, height));
+        return Math.max(120, Math.round(densityDpi / magnify));
+    }
+
     private static int gcd(int a, int b) {
         while (b != 0) {
             int t = a % b;

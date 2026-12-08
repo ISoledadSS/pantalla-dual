@@ -270,6 +270,26 @@ public final class SelfTest {
             check(four[0] > Math.min(sc[1] * 4 / 3, sc[0]) - 32, "4:3 desperdicia menos de un paso: "
                     + sc[0] + "x" + sc[1]);
         }
+        // The density follows how much the screen grows when shown, so a dp measures the same.
+        check(PadLayout.shapeDensity(2756, 1268, 1920, 1080, 480) == 409, "densidad: 1920x1080 en el POCO, 409 dpi");
+        check(PadLayout.shapeDensity(1268, 2756, 1920, 1080, 480) == 409, "densidad: la orientación no cambia nada");
+        check(PadLayout.shapeDensity(2756, 1268, 2756, 1268, 480) == 480, "densidad: la completa usa la del teléfono");
+        check(PadLayout.shapeDensity(1920, 1080, 1440, 1080, 420) == 420, "densidad: 4:3 a toda la altura no cambia");
+        check(PadLayout.shapeDensity(1600, 720, 1920, 1080, 320) == 480,
+                "densidad: 1920x1080 en un teléfono de 720, más densa porque se muestra más chica");
+        int[][] phones = {{2756, 1268, 480}, {2400, 1080, 440}, {1920, 1080, 420}, {1600, 720, 320}, {3200, 1440, 560}};
+        for (int[] ph : phones) {
+            int[][] shapes = {PadLayout.shapeSize(ph[0], ph[1], 4, 3), {1920, 1080}};
+            for (int[] sh : shapes) {
+                int dpi = PadLayout.shapeDensity(ph[0], ph[1], sh[0], sh[1], ph[2]);
+                float fit = Math.min(ph[0] / (float) sh[0], ph[1] / (float) sh[1]);
+                // dp across the side that fits: the same on the virtual screen as on its place here
+                float virtualDp = (fit == ph[1] / (float) sh[1] ? sh[1] : sh[0]) * 160f / dpi;
+                float hereDp = (fit == ph[1] / (float) sh[1] ? sh[1] : sh[0]) * fit * 160f / ph[2];
+                check(Math.abs(virtualDp - hereDp) / hereDp < 0.01f, "densidad: un dp mide lo mismo, "
+                        + sh[0] + "x" + sh[1] + " en " + ph[0] + "x" + ph[1] + " a " + ph[2] + " dpi -> " + dpi);
+            }
+        }
     }
 
     private static void testPadLayout() {
