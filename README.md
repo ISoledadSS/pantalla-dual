@@ -4,6 +4,10 @@
 
 Convierte un teléfono Android viejo en la segunda pantalla de otro, o en su mando, por cable USB o por wifi. Pensada para emuladores de doble pantalla (Azahar para 3DS, melonDS con doble pantalla para DS), con controles físicos virtuales en la pantalla de abajo o con el mando que tenga conectado (como el Moto Gamepad), como mando completo para cualquier emulador o juego, y también como pantalla extendida para cualquier app. Con Android 9 o superior, cualquier teléfono con la app se vuelve además un mando Bluetooth de la principal, sin cable ni depuración: uno por jugador, para jugar entre varios.
 
+## Apoyar
+
+Si Pantalla Dual te sirve, puedes apoyar su desarrollo en [Ko-fi](https://ko-fi.com/isoledadss).
+
 ## Ayuda
 
 Cómo conectar los teléfonos, configurar los emuladores, qué significa cada mensaje y las notas de seguridad están en [Preguntas frecuentes](FAQ.md). La app no trae explicaciones: su enlace «Ayuda» abre esa página.
@@ -257,10 +261,6 @@ java -cp build/jvm:$CP io.github.isoledadss.dualscreen.test.SelfTest
 ## Contribuir
 
 Cada push y pull request pasa por `build.yml`: pruebas en la JVM, la comparación del SPS contra FFmpeg y la compilación del APK. Un cambio que rompa alguna de las tres no se integra. Para reportar un problema de latencia, incluye lo que muestra «Estadísticas» y el modelo de los dos teléfonos.
-
-## Apoyar
-
-Si Pantalla Dual te sirve, puedes apoyar su desarrollo en [Ko-fi](https://ko-fi.com/isoledadss).
 
 ## Créditos
 
