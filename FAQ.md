@@ -10,6 +10,7 @@ La ayuda de Pantalla Dual vive aquí, no dentro de la app. El principal es el te
 - [Cómo configuro Azahar y melonDS](#cómo-configuro-azahar-y-melonds)
 - [Cómo uso el modo mando](#cómo-uso-el-modo-mando)
 - [Cómo juego entre varios](#cómo-juego-entre-varios)
+- [Cómo lo uso como mando en una PC](#cómo-lo-uso-como-mando-en-una-pc)
 - [Cómo muevo los controles](#cómo-muevo-los-controles)
 - [Puedo usar un mando físico](#puedo-usar-un-mando-físico)
 - [La segunda pantalla sale chica o con barras](#la-segunda-pantalla-sale-chica-o-con-barras)
@@ -26,7 +27,7 @@ La ayuda de Pantalla Dual vive aquí, no dentro de la app. El principal es el te
 - Secundario: Android 7 o superior, con Pantalla Dual.
 - Por cable: entre teléfonos recientes basta un cable USB-C a USB-C. Si alguno es más viejo, pon un adaptador OTG en el secundario y usa un cable que transmita datos.
 - Sin cable: el principal necesita Android 11 o superior (depuración inalámbrica) y los dos deben estar en el mismo wifi.
-- Mando Bluetooth: cada teléfono que lo use necesita Android 9 o superior y Pantalla Dual. El principal no necesita la app ni la depuración.
+- Mando Bluetooth: cada teléfono que lo use necesita Android 9 o superior y Pantalla Dual. El principal no necesita la app ni la depuración, y puede ser una PC con Bluetooth.
 
 ## Cómo activo la depuración en el principal
 
@@ -67,7 +68,7 @@ Esa conexión no va cifrada: úsala solo en redes tuyas, con contraseña. «Deja
 
 - Modo emulador: el secundario se pone horizontal y hace de pantalla de abajo de un emulador de doble pantalla, con controles alrededor (o con el mando conectado al secundario).
 - Modo mando: todo el secundario es un mando del principal, sin video, para cualquier emulador o juego que acepte mandos.
-- Mando Bluetooth: lo mismo, pero el teléfono se conecta como un mando Bluetooth, sin depuración. Sirve para jugar entre varios: cada teléfono es un jugador.
+- Mando Bluetooth: lo mismo, pero el teléfono se conecta como un mando Bluetooth, sin depuración. Sirve para jugar entre varios (cada teléfono es un jugador) o como mando de una PC.
 - Pantalla extendida: el secundario muestra una pantalla virtual del principal para abrir ahí cualquier app. Va en vertical u horizontal según «Orientación», en la primera página. Con ··· y luego Apps eliges qué abrir.
 
 ## Cómo configuro Azahar y melonDS
@@ -103,7 +104,7 @@ Con el mando Bluetooth: cada amigo instala Pantalla Dual en su teléfono (Androi
 3. En el principal, abre los ajustes de Bluetooth, busca ese nombre y vincúlalo. Acepta el código en los dos teléfonos. Si el aviso pregunta por contactos o mensajes, no hace falta permitirlo.
 4. Listo: el principal lo ve como un mando con el nombre de ese teléfono. En los emuladores que aceptan varios jugadores (RetroArch, por ejemplo), elige en la configuración de cada jugador cuál es su mando.
 
-Las siguientes veces basta con tocar «Mando Bluetooth»: se reconecta solo. Si se corta, toca cualquier control para reconectar, o ··· y luego «Elegir teléfono». El secundario, en el modo mando por cable o wifi, puede ser otro jugador al mismo tiempo.
+Las siguientes veces basta con tocar «Mando Bluetooth»: se reconecta solo. Si se corta, toca cualquier control para reconectar, o ··· y luego «Conectar con». El secundario, en el modo mando por cable o wifi, puede ser otro jugador al mismo tiempo.
 
 La app tiene que quedarse en pantalla: si sales de ella, Android suelta el mando y el principal lo pierde hasta que vuelvas. Algunos fabricantes quitan de sus teléfonos la función que lo hace posible; ahí la app lo avisa. En Android 8 viene apagada de fábrica, así que el Moto Z2 Play no puede: él juega con el modo mando.
 
@@ -112,6 +113,26 @@ Si los mandos se congelan a ratos o solo responde uno:
 - Con el secundario por wifi y mandos Bluetooth a la vez, el principal reparte la misma radio entre los dos. En 2.4 GHz comparten banda y se estorban; usa una red de 5 GHz (si alguno de los teléfonos comparte su punto de acceso, configúralo en 5 GHz) o conecta el secundario por cable.
 - En el emulador, cada mando tiene que estar asignado a un jugador distinto. Si dos quedan en el mismo jugador, o uno en el 3 cuando el juego es de dos, ese no responde. En Mupen64Plus FZ se asigna en su configuración de controles, por jugador.
 - Si un mando se desconectó y volvió, algunos emuladores no lo reconocen hasta reasignarlo o reabrir el juego.
+
+## Cómo lo uso como mando en una PC
+
+Con el mando Bluetooth, una PC con Bluetooth lo vincula como cualquier mando. Hace falta un teléfono con Android 9 o superior: el Moto Z2 Play no puede.
+
+1. En el teléfono, elige el diseño en «Mando» (en Controles) y toca «Mando Bluetooth». Acepta que sea visible.
+2. En Windows, abre Configuración, Bluetooth y dispositivos, Agregar dispositivo, Bluetooth, y elige el nombre del teléfono. Confirma el código en los dos.
+3. El teléfono dice «Listo» con el nombre de la PC.
+
+Abre el modo antes de vincular. Windows decide qué usa de un aparato en el momento de vincularlo: si el teléfono ya estaba vinculado desde antes (para pasar archivos, por ejemplo), la PC no ve el mando. Quita el teléfono de la lista de Bluetooth de la PC y vincúlalo otra vez con el modo abierto.
+
+La PC lo ve como un mando genérico, no como uno de Xbox, porque Windows reconoce los de Xbox por fabricante y modelo, y esos datos los pone el sistema del teléfono, no la app. Para probarlo, escribe `joy.cpl` en Ejecutar (Win+R): ahí se ven los botones, los dos sticks y la cruceta.
+
+- Emuladores: lo asignan como cualquier mando en su configuración de controles.
+- Juegos de Steam: en Steam, Ajustes, Mando, activa Steam Input para mandos genéricos. La primera vez pide asignar cada botón; después los juegos lo ven como un mando de Xbox.
+- Juegos fuera de Steam que solo aceptan mandos de Xbox: no lo ven solos. Agrégalos a Steam como juego externo para usar lo mismo.
+
+En el probador de Windows, A es el botón 1, B el 2, X el 4, Y el 5, L1 el 7, R1 el 8, L2 el 9, R2 el 10, Select el 11, Start el 12, Home el 13 y los clics de los sticks el 14 y el 15. El 3 y el 6 no se usan.
+
+El movimiento no viaja en este mando: los programas de PC solo leen el giroscopio de mandos que reconocen por modelo.
 
 ## Cómo muevo los controles
 

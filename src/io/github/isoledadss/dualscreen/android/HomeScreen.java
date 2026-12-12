@@ -184,7 +184,8 @@ final class HomeScreen {
         // Without debugging or the server: neither dims it. Below Android 9 it cannot work at all.
         boolean bluetooth = Build.VERSION.SDK_INT >= BluetoothPad.MIN_SDK;
         View bluetoothRow = modeRow(Drawings.BLUETOOTH, "Mando Bluetooth", bluetooth
-                ? "Para jugar entre varios, sin cable ni depuración." : "Necesita Android 9 o más reciente.",
+                ? "Para jugar entre varios o en una PC, sin cable ni depuración."
+                : "Necesita Android 9 o más reciente.",
                 MainActivity.MODE_BLUETOOTH);
         modeRows.remove(bluetoothRow);
         bluetoothRow.setAlpha(bluetooth ? 1f : 0.45f);

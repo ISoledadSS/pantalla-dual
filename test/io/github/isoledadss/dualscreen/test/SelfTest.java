@@ -143,6 +143,17 @@ public final class SelfTest {
         int declaredId = 0;
         boolean idBeforeInputs = true;
         boolean unsignedMax = false;
+        // Windows reads minimums and maximums with sign, by the item's size (0xFF in one byte is -1).
+        long logicalMin = 0;
+        long logicalMax = 0;
+        long physicalMin = 0;
+        long physicalMax = 0;
+        long unit = 0;
+        int usage = -1;
+        boolean rangesInOrder = true;
+        boolean hatInDegrees = false;
+        boolean degreesStayOnHat = true;
+        boolean afterHat = false;
         while (i < d.length) {
             int prefix = d[i] & 0xff;
             int size = prefix & 3;
@@ -157,6 +168,34 @@ public final class SelfTest {
             long value = 0;
             for (int k = 0; k < size; k++) {
                 value |= (long) (d[i + 1 + k] & 0xff) << (8 * k);
+            }
+            long signed = size == 1 ? (byte) value : size == 2 ? (short) value : size == 4 ? (int) value : 0;
+            if (type == 1 && tag == 1) {
+                logicalMin = signed;
+            } else if (type == 1 && tag == 3) {
+                physicalMin = signed;
+            } else if (type == 1 && tag == 4) {
+                physicalMax = signed;
+            } else if (type == 1 && tag == 6) {
+                unit = value;
+            } else if (type == 2 && tag == 0) {
+                usage = (int) value;
+            }
+            if (type == 1 && tag == 2) {
+                logicalMax = signed;
+            }
+            if (type == 0 && tag == 8 && (value & 1) == 0) { // a Data input
+                rangesInOrder &= logicalMin <= logicalMax
+                        && (physicalMin == 0 && physicalMax == 0 || physicalMin <= physicalMax);
+                if (usage == 0x39) {
+                    hatInDegrees = physicalMin == 0 && physicalMax == 315 && unit == 0x14;
+                    afterHat = true;
+                } else if (afterHat && unit != 0) {
+                    degreesStayOnHat = false;
+                }
+            }
+            if (type == 0) {
+                usage = -1; // local items end with each main item
             }
             if (type == 1 && tag == 7) {
                 reportSize = (int) value;
@@ -183,6 +222,9 @@ public final class SelfTest {
         check(inputBits == HidGamepad.REPORT_SIZE * 8,
                 label + ": " + inputBits + " bits = reporte de " + HidGamepad.REPORT_SIZE + " bytes");
         check(unsignedMax, label + ": máximo 65535 en 4 bytes (en 2 se leería -1)");
+        check(rangesInOrder, label + ": mínimos antes que máximos, leídos con signo como en Windows");
+        check(hatInDegrees, label + ": la cruceta va de 0 a 315 grados, para que Windows la lea como POV");
+        check(degreesStayOnHat, label + ": los grados no se quedan en lo que sigue a la cruceta");
         check(declaredId == reportId && idBeforeInputs,
                 label + (reportId == 0 ? ": sin Report ID" : ": Report ID " + reportId + " antes de las entradas"));
     }

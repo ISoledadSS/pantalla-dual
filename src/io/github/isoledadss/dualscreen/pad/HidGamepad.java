@@ -87,9 +87,14 @@ public final class HidGamepad {
             0x09, 0x39,             //     Usage (Hat switch)
             0x15, 0x01,             //     Logical Minimum (1)
             0x25, 0x08,             //     Logical Maximum (8)
+            0x35, 0x00,             //     Physical Minimum (0)
+            0x46, 0x3B, 0x01,       //     Physical Maximum (315): 1 is up (0 degrees), 3 right (90)...
+            0x65, 0x14,             //     Unit (degrees): Windows turns the hat into a POV with these;
+                                    //     Linux, and so Android, reads only the logical range
             0x75, 0x04,             //     Report Size (4)
             0x95, 0x01,             //     Report Count (1)
             0x81, 0x42,             //     Input (Data, Variable, Absolute, Null State)
+            0x65, 0x00,             //     Unit (none)
             0x75, 0x04,             //     Report Size (4)
             0x95, 0x01,             //     Report Count (1)
             0x81, 0x03,             //     Input (Constant): padding to a whole byte
@@ -107,6 +112,8 @@ public final class HidGamepad {
     /**
      * The same gamepad for the Bluetooth mode: Report ID 1 right after the application collection
      * opens, so it covers every input item. Buttons, axes and the hat map exactly as over UHID.
+     * A PC takes it as a generic gamepad too: in Windows' DirectInput, buttons 1 to 16 in this
+     * order, X/Y and Z/Rz for the sticks and the hat as a POV.
      */
     public static byte[] bluetoothDescriptor() {
         byte[] d = new byte[REPORT_DESCRIPTOR.length + 2];

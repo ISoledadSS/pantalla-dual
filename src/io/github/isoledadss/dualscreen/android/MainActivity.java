@@ -2161,8 +2161,8 @@ public final class MainActivity extends Activity {
                 break;
             case BluetoothPad.WAITING: {
                 String name = bluetoothPad.localName();
-                showOverlay("Falta vincularlo. En el teléfono principal abre los ajustes de Bluetooth, busca "
-                        + (name != null ? "«" + name + "»" : "este teléfono")
+                showOverlay("Falta vincularlo. En el teléfono principal o en la PC, abre los ajustes de "
+                        + "Bluetooth, busca " + (name != null ? "«" + name + "»" : "este teléfono")
                         + " y vincúlalo. Acepta el código en los dos.", false);
                 if (!askedVisible) {
                     askedVisible = true;
@@ -2179,8 +2179,11 @@ public final class MainActivity extends Activity {
                 ui.postDelayed(hideOverlayLater, 4000);
                 break;
             case BluetoothPad.LOST:
+                // A PC settles which services it uses when it pairs: paired before this mode, it has
+                // no mando to connect, and only pairing again fixes it.
                 showOverlay("Sin conexión con " + main + ". Toca un control para reconectar, o en ··· elige "
-                        + "«Elegir teléfono».", false);
+                        + "«Conectar con». Si es una PC que ya estaba vinculada antes de usar este modo, "
+                        + "quita este teléfono de su lista de Bluetooth y vincúlalo otra vez.", false);
                 break;
             case BluetoothPad.PAUSED:
                 showOverlay("En pausa: Android suelta el mando cuando la app sale de la pantalla.");
@@ -2208,7 +2211,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-    /** Asks the system to show this phone in the main phone's search for {@link #VISIBLE_SECONDS}. */
+    /** Asks the system to show this phone in the main phone's or a PC's search for {@link #VISIBLE_SECONDS}. */
     private void requestVisible() {
         Intent intent = new Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE);
         intent.putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, VISIBLE_SECONDS);
@@ -2220,7 +2223,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-    /** The phones already paired with this one, to connect to one of them by hand. */
+    /** The phones and PCs already paired with this one, to connect to one of them by hand. */
     private void chooseBluetoothHost() {
         final BluetoothPad bp = bluetoothPad;
         BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
@@ -2243,8 +2246,8 @@ public final class MainActivity extends Activity {
             devices.clear();
         }
         if (devices.isEmpty()) {
-            Toast.makeText(this, "Todavía no hay teléfonos vinculados: vincúlalo desde el teléfono principal.",
-                    Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Todavía no hay nada vinculado: vincula este teléfono desde el principal o "
+                    + "desde la PC.", Toast.LENGTH_LONG).show();
             return;
         }
         new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
@@ -2458,7 +2461,7 @@ public final class MainActivity extends Activity {
                         requestVisible();
                     }
                 }));
-                toolbar.addView(toolbarButton("Elegir teléfono", new View.OnClickListener() {
+                toolbar.addView(toolbarButton("Conectar con", new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
                         chooseBluetoothHost();
